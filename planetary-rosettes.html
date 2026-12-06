@@ -27,21 +27,46 @@
     transition: .18s ease;
   }
   #actions button:hover { border-color: rgba(255, 236, 190, .6); color: #fff4d8; background: rgba(18, 24, 36, .92); }
-  #composite-zoom {
+  #map-settings {
     position: fixed; left: 20px; bottom: 20px; z-index: 5;
-    align-items: center; gap: 8px; padding: 7px 10px 7px 13px; border-radius: 999px;
+    display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 13px; border-radius: 999px;
     border: 1px solid rgba(232, 214, 170, .28);
     background: rgba(10, 14, 22, .82); color: #e6d7b4; backdrop-filter: blur(6px);
     font-size: 12px; white-space: nowrap;
   }
-  #composite-zoom:not([hidden]) { display: flex; }
-  #composite-zoom select {
+  #map-settings label:not([hidden]) { display: flex; align-items: center; gap: 6px; }
+  #map-settings select, #map-settings button {
     padding: 2px 4px; border: 0; border-radius: 4px; background: #121824;
     color: #f4e6c4; font: inherit; cursor: pointer;
   }
-  @media (max-width: 480px) {
-    #composite-zoom { top: 12px; bottom: auto; left: 12px; }
+  #map-settings button { padding: 5px 8px; }
+  #map-settings button:hover { background: #222a39; }
+  @media (max-width: 1200px) {
+    body:has(#detailbar.show) #map-settings { bottom: 78px; }
   }
+  @media (max-width: 880px) {
+    #map-settings { left: 12px; bottom: 66px; max-width: calc(100% - 24px); flex-wrap: wrap; }
+    #detailbar.show { bottom: 66px; max-width: calc(100% - 24px); }
+    body:has(#detailbar.show) #map-settings { bottom: 120px; }
+  }
+  #epoch-dialog {
+    width: min(430px, calc(100vw - 32px)); padding: 22px; border-radius: 14px;
+    max-height: calc(100dvh - 32px); overflow: auto;
+    border: 1px solid rgba(232, 214, 170, .28); background: #101722; color: #f4e6c4;
+    box-shadow: 0 16px 52px rgba(0, 0, 0, .55);
+  }
+  #epoch-dialog::backdrop { background: rgba(2, 4, 10, .65); }
+  #epoch-dialog h2 { margin: 0 0 16px; font-size: 19px; }
+  #epoch-dialog label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  #epoch-dialog input, #epoch-dialog button {
+    min-width: 0; padding: 8px; border-radius: 6px; border: 1px solid #4a4550;
+    background: #0a101a; color: inherit; font: inherit;
+  }
+  .epoch-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .epoch-help { margin: 9px 0 16px; color: #c4b89e; font-size: 12px; }
+  .epoch-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  #epoch-dialog button { cursor: pointer; }
+  #epoch-dialog button[type=submit] { color: #17120b; background: #e5c68d; border-color: #e5c68d; }
   #rec .rec-dot {
     width: 7px; height: 7px; border-radius: 50%;
     background: #d9563d; box-shadow: 0 0 8px rgba(217, 86, 61, .9);
@@ -99,30 +124,59 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<label id="composite-zoom">
-  合成图
-  <select id="zoom" aria-label="合成图缩放">
-    <option value="1">全景 1×</option>
-    <option value="2">2×</option>
-    <option value="4" selected>4×</option>
-    <option value="8">8×</option>
+<div id="map-settings">
+  <select id="language" aria-label="语言">
+    <option value="zh-CN">中文</option>
+    <option value="en">English</option>
   </select>
-</label>
+  <label id="planet-filter-setting">
+    <span data-i18n>行星</span>
+    <select id="planet-selection" aria-label="筛选行星">
+      <option value="all" data-i18n>全部显示</option>
+      <option value="classical" data-i18n>金木水火土</option>
+    </select>
+  </label>
+  <label id="home-speed-setting">
+    <span data-i18n>速度</span>
+    <select id="home-speed" aria-label="首页播放速度"></select>
+  </label>
+  <button id="epoch-open" type="button" data-i18n hidden>按日期查看</button>
+  <button id="epoch-resume" type="button" data-i18n hidden>返回动画</button>
+</div>
 <div id="actions">
-  <button id="dl">下载 PNG</button>
-  <button id="rec"><span class="rec-dot"></span>录制为 MP4</button>
+  <button id="dl" data-i18n>下载 PNG</button>
+  <button id="rec"><span class="rec-dot"></span><span id="rec-label">录制为 MP4</span></button>
 </div>
 <div id="detailbar">
   <button id="bodies" title="播放结束后是否保留地球与行星">
     <span class="state-dot"></span><span id="bodies-label">完成后隐藏星球</span>
   </button>
   <span class="sep"></span>
-  <span class="spd-lbl">速度</span>
+  <span class="spd-lbl" data-i18n>速度</span>
   <button id="spd-down" class="spd-btn" title="慢一点">−</button>
   <span id="spd-val" class="spd-val">1×</span>
   <button id="spd-up" class="spd-btn" title="快一点">+</button>
 </div>
 <div id="toast"></div>
+<dialog id="epoch-dialog" aria-labelledby="epoch-title">
+  <form id="epoch-form">
+    <h2 id="epoch-title" data-i18n>按日期查看行星位置</h2>
+    <div class="epoch-fields">
+      <label><span data-i18n>日期</span><input id="epoch-date" type="date" min="0001-01-01" max="3000-12-31" required></label>
+      <label><span data-i18n>时间</span><input id="epoch-time" type="time" step="60"></label>
+    </div>
+    <p class="epoch-help" data-i18n>北京时间（UTC+8），时间留空为 00:00。</p>
+    <div class="epoch-fields">
+      <label><span data-i18n>经度（选填）</span><input id="epoch-longitude" type="number" min="-180" max="180" step="any" placeholder="例如 116.4074"></label>
+      <label><span data-i18n>纬度（选填）</span><input id="epoch-latitude" type="number" min="-90" max="90" step="any" placeholder="例如 39.9042"></label>
+    </div>
+    <p class="epoch-help" data-i18n>东经、北纬为正，西经、南纬为负。</p>
+    <div class="epoch-actions">
+      <button id="epoch-cancel" type="button" data-i18n>取消</button>
+      <button type="submit" data-i18n>查看位置</button>
+    </div>
+  </form>
+</dialog>
 <script>
 (() => {
   'use strict';
@@ -133,7 +187,92 @@
   const MAIN_EARTH_PERIOD_SECONDS = 0.5;
   const ORBIT_DIAL_RADIUS = 0.385;
   const EARTH_ORBIT_AU = 1;
+  const EARTH_START_ANGLE = 0.75;
+  const COMPOSITE_FILL = 0.86;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+  const EN = {
+    '行星花环 · 日月五星的会合轨跡': 'Planetary Rosettes',
+    '语言': 'Language',
+    '行星': 'Planets',
+    '筛选行星': 'Filter planets',
+    '全部显示': 'All planets',
+    '金木水火土': 'Classical five',
+    '速度': 'Speed',
+    '首页播放速度': 'Overview playback speed',
+    '按日期查看': 'View by date',
+    '返回动画': 'Back to animation',
+    '下载 PNG': 'Download PNG',
+    '录制为 MP4': 'Record MP4',
+    '录制中': 'Recording',
+    '点击结束': 'Stop',
+    '播放结束后是否保留地球与行星': 'Show or hide planets after playback ends',
+    '完成后显示星球': 'Keep planets at end',
+    '完成后隐藏星球': 'Hide planets at end',
+    '播放结束后保留星球': 'Planets will stay visible after playback',
+    '播放结束后隐藏星球': 'Planets will fade out at the end',
+    '慢一点': 'Slower',
+    '快一点': 'Faster',
+    '按日期查看行星位置': 'Planet positions by date',
+    '日期': 'Date',
+    '时间': 'Time',
+    '北京时间': 'Beijing time',
+    '北京时间（UTC+8），时间留空为 00:00。': 'Beijing time (UTC+8). Leave the time blank for 00:00.',
+    '经度（选填）': 'Longitude (optional)',
+    '纬度（选填）': 'Latitude (optional)',
+    '例如 116.4074': 'e.g. 116.4074',
+    '例如 39.9042': 'e.g. 39.9042',
+    '东经、北纬为正，西经、南纬为负。': 'Use positive values for east and north, negative for west and south.',
+    '请同时填写经度和纬度。': 'Enter both longitude and latitude.',
+    '取消': 'Cancel',
+    '查看位置': 'Show positions',
+    '轨迹合成': 'Combined orbits',
+    '轨迹合成 · 椭圆轨道': 'Combined orbits · Elliptical paths',
+    '轨迹合成 · 行星位置': 'Combined orbits · Planet positions',
+    '黄道面投影': 'Ecliptic projection',
+    '经度': 'Longitude',
+    '纬度': 'Latitude',
+    '观测地点': 'Observer site',
+    '方位角 · 几何地平高度（真北 0°，顺时针）': 'Azimuth · Geometric altitude (0° at true north, clockwise)',
+    '日心黄经 · 距日距离': 'Heliocentric longitude · Distance from the Sun',
+    '经过年数': 'Elapsed',
+    '连线数': 'Lines',
+    '角数': 'Cycles',
+    '年': 'yr',
+    '地球': 'Earth',
+    '水星': 'Mercury',
+    '金星': 'Venus',
+    '火星': 'Mars',
+    '木星': 'Jupiter',
+    '土星': 'Saturn',
+    '天王星': 'Uranus',
+    '海王星': 'Neptune',
+    '水星 · 七年廿二会': '22 conjunctions',
+    '金星 · 八年五角': 'Five-point pattern',
+    '火星 · 十五载七返': 'Seven returns',
+    '木星 · 十二生肖': 'Chinese zodiac',
+    '土星 · 廿九载廿八环': '28 rosette loops',
+    '天王星 · 八十四载': 'One Uranian orbit',
+    '海王星 · 一六五载': 'One Neptunian orbit',
+    '子鼠': 'Rat', '丑牛': 'Ox', '寅虎': 'Tiger', '卯兔': 'Rabbit',
+    '辰龙': 'Dragon', '巳蛇': 'Snake', '午马': 'Horse', '未羊': 'Goat',
+    '申猴': 'Monkey', '酉鸡': 'Rooster', '戌狗': 'Dog', '亥猪': 'Pig',
+    '当前浏览器未能生成视频': 'This browser could not generate a video',
+    '已保存 MP4': 'MP4 saved',
+    '已保存 WebM（浏览器不支持 MP4）': 'WebM saved (MP4 unavailable)',
+    '录制失败': 'Recording failed',
+    '首页': 'Overview',
+    '首页-金木水火土': 'Overview-Classical-Five',
+    '轨迹合成-椭圆轨道': 'Combined-Elliptical-Orbits',
+    '行星花环': 'Planetary-Rosettes',
+  };
+  const LANGUAGE_KEY = 'planetary-rosettes-language';
+  let language = 'zh-CN';
+  try {
+    if (localStorage.getItem(LANGUAGE_KEY) === 'en') language = 'en';
+  } catch { /* Some browser settings disable storage for local files. */ }
+  const tr = (value) => language === 'en' ? EN[value] ?? value : value;
+  const formatYears = (value) => language === 'en' ? `${value} yr` : `${value}年`;
 
   function mulberry32(a) {
     return function () {
@@ -152,21 +291,50 @@
   // https://ssd.jpl.nasa.gov/planets/approx_pos.html#table1
   // 绘图以半长轴为圆轨道半径，保留原有的闭合周期。
   const PLANETS = [
-    { name: '辰星', west: '水星', years: 7, T: 0.240847, a: 0.38709927,
+    { name: '辰星', west: '水星', shortName: '水', years: 7, T: 0.240847, a: 0.38709927,
       tag: '水星 · 七年廿二会', tint: [56, 112, 168], line: [150, 205, 240] },
-    { name: '太白', west: '金星', years: 8, T: 0.615197, a: 0.72333566,
+    { name: '太白', west: '金星', shortName: '金', years: 8, T: 0.615197, a: 0.72333566,
       tag: '金星 · 八年五角', tint: [126, 46, 94], line: [238, 158, 200] },
-    { name: '荧惑', west: '火星', years: 15, T: 1.880848, a: 1.52371034,
+    { name: '荧惑', west: '火星', shortName: '火', years: 15, T: 1.880848, a: 1.52371034,
       tag: '火星 · 十五载七返', tint: [136, 50, 30], line: [238, 132, 96] },
-    { name: '岁星', west: '木星', years: 12, T: 11.8620, a: 5.20288700,
+    { name: '岁星', west: '木星', shortName: '木', years: 12, T: 11.8620, a: 5.20288700,
       tag: '木星 · 十二生肖', tint: [46, 76, 46], line: [238, 204, 116] },
-    { name: '镇星', west: '土星', years: 29.5, T: 29.4571, a: 9.53667594,
+    { name: '镇星', west: '土星', shortName: '土', years: 29.5, T: 29.4571, a: 9.53667594,
       tag: '土星 · 廿九载廿八环', tint: [36, 80, 142], line: [158, 196, 242] },
     { name: '天王', west: '天王星', years: 84, T: 84.0110, a: 19.18916464,
       tag: '天王星 · 八十四载', tint: [18, 94, 96], line: [96, 208, 196] },
     { name: '海王', west: '海王星', years: 165, T: 164.790, a: 30.06992276,
       tag: '海王星 · 一六五载', tint: [40, 44, 132], line: [134, 136, 228] },
   ];
+
+  const planetDisplayName = (p) => language === 'en' ? tr(p.west) : `${p.name}(${p.shortName ?? p.west})`;
+
+  // JPL 近似轨道位置表 2a、2b。每组为初值、每儒略世纪的变化率，以及外行星的平近点角修正。
+  // https://ssd.jpl.nasa.gov/planets/approx_pos.html
+  // 元素顺序：半长轴 (AU)、偏心率、倾角、平黄经、近日点黄经、升交点黄经（角度为度）。
+  const KEPLER_ELEMENTS = {
+    水星: [[0.38709843, 0.20563661, 7.00559432, 252.25166724, 77.45771895, 48.33961819],
+           [0, 0.00002123, -0.00590158, 149472.67486623, 0.15940013, -0.12214182]],
+    金星: [[0.72332102, 0.00676399, 3.39777545, 181.97970850, 131.76755713, 76.67261496],
+           [-0.00000026, -0.00005107, 0.00043494, 58517.81560260, 0.05679648, -0.27274174]],
+    // 以地月质心的日心轨道近似地球轨道。
+    地球: [[1.00000018, 0.01673163, -0.00054346, 100.46691572, 102.93005885, -5.11260389],
+           [-0.00000003, -0.00003661, -0.01337178, 35999.37306329, 0.31795260, -0.24123856]],
+    火星: [[1.52371243, 0.09336511, 1.85181869, -4.56813164, -23.91744784, 49.71320984],
+           [0.00000097, 0.00009149, -0.00724757, 19140.30268499, 0.45223625, -0.26852431]],
+    木星: [[5.20248019, 0.04853590, 1.29861416, 34.33479152, 14.27495244, 100.29282654],
+           [-0.00002864, 0.00018026, -0.00322699, 3034.90371757, 0.18199196, 0.13024619],
+           [-0.00012452, 0.06064060, -0.35635438, 38.35125000]],
+    土星: [[9.54149883, 0.05550825, 2.49424102, 50.07571329, 92.86136063, 113.63998702],
+           [-0.00003065, -0.00032044, 0.00451969, 1222.11494724, 0.54179478, -0.25015002],
+           [0.00025899, -0.13434469, 0.87320147, 38.35125000]],
+    天王星: [[19.18797948, 0.04685740, 0.77298127, 314.20276625, 172.43404441, 73.96250215],
+             [-0.00020455, -0.00001550, -0.00180155, 428.49512595, 0.09266985, 0.05739699],
+             [0.00058331, -0.97731848, 0.17689245, 7.67025000]],
+    海王星: [[30.06952752, 0.00895439, 1.77005520, 304.22289287, 46.68158724, 131.78635853],
+             [0.00006447, 0.00000818, 0.00022400, 218.46515314, 0.01009938, -0.00606302],
+             [-0.00041348, 0.68346318, -0.10162547, 7.67025000]],
+  };
 
   for (const p of PLANETS) {
     p.synodic = 1 / Math.abs(1 - 1 / p.T);     // 会合周期（年）
@@ -179,9 +347,8 @@
     p.TEanim = p.years / p.earthOrbits;
     p.synAnim = 1 / Math.abs(1 / p.TEanim - 1 / p.Tanim);
   }
-  const MAIN_TOTAL_EARTH_TURNS = Math.max(...PLANETS.map(p => p.earthOrbits));
-  const MAIN_PLAYBACK_SECONDS = MAIN_TOTAL_EARTH_TURNS * MAIN_EARTH_PERIOD_SECONDS;
-  const MAX_ORBIT_AU = Math.max(...PLANETS.map(p => p.a));
+  const MAX_EARTH_TURNS = Math.max(...PLANETS.map(p => p.earthOrbits));
+  const CLASSICAL_PLANETS = PLANETS.slice(0, 5);
 
   const ZODIAC = ['子鼠', '丑牛', '寅虎', '卯兔', '辰龙', '巳蛇',
                   '午马', '未羊', '申猴', '酉鸡', '戌狗', '亥猪'];
@@ -190,6 +357,7 @@
 
   // ───────────────────────────── 文本
   function text(ctx, str, x, y, o = {}) {
+    str = tr(str);
     const size = o.size || 40;
     const spacing = o.spacing || 0;
     ctx.save();
@@ -405,7 +573,7 @@
     ctx.restore();
   }
 
-  function buildMain(canvas, S, zoom, software = false) {
+  function buildMain(canvas, S, planets, software = false) {
     canvas.width = canvas.height = S;
     const ctx = canvas.getContext('2d', { willReadFrequently: software });
     const CX = S * 0.500;
@@ -417,13 +585,17 @@
     paintSpace(ctx, S, CX, CY, 0x5eed1206, false);
     drawDial(ctx, CX, CY, S);
 
-    const discs = PLANETS.map((p, i) => {
-      const angle = -Math.PI / 2 + TAU * i / PLANETS.length;
+    const discs = planets.map((p, i) => {
+      const angle = -Math.PI / 2 + TAU * i / planets.length;
       const x = CX + Math.cos(angle) * RING;
       const y = CY + Math.sin(angle) * RING;
       return { x, y, r: RD, fan: makeOrbitCanvas(RD, software), ...makeMainOrbit(p, RD) };
     });
-    const composite = makeComposite(CX, CY, RC, zoom, software);
+    const maxOrbitAU = Math.max(...planets.map(p => p.a));
+    const composite = {
+      x: CX, y: CY, r: RC, fan: makeOrbitCanvas(RC, software),
+      orbits: planets.map(p => makeMainOrbit(p, RC, maxOrbitAU, COMPOSITE_FILL)),
+    };
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -448,7 +620,7 @@
     for (const { p, x, y, r, size, g } of discs) {
       drawDisc(ctx, p.tint, x, y, r);
       drawOrbitGuides(ctx, size, p, { ...g, cx: x, cy: y });
-      drawMainLabel(ctx, S, `${p.name} · ${p.years}年`, x, y + r + S * 0.024);
+      drawMainLabel(ctx, S, `${planetDisplayName(p)} · ${formatYears(p.years)}`, x, y + r + S * 0.024);
     }
 
     const vg = ctx.createRadialGradient(CX, CY, S * 0.32, CX, CY, S * 0.75);
@@ -458,10 +630,7 @@
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, S, S);
 
-    text(ctx, '点击花环 · 查看绘制过程', S * 0.045, S * 0.962, {
-      size: S * 0.0115, spacing: S * 0.0012, color: 'rgba(214,198,164,0.34)', align: 'left',
-    });
-    return { discs, composite };
+    return { planets, discs, composite, totalTurns: Math.max(...planets.map(p => p.earthOrbits)) };
   }
 
   function drawMainLabel(ctx, S, label, x, y) {
@@ -482,13 +651,6 @@
   function makeMainOrbit(p, r, rangeAU, fill) {
     const size = r / ORBIT_DIAL_RADIUS;
     return { p, size, g: detailGeom(size, p, r, r, rangeAU, fill), drawn: 0, t: 0, rate: chordRate(p) };
-  }
-
-  function makeComposite(x, y, r, zoom, software) {
-    return {
-      x, y, r, zoom, fan: makeOrbitCanvas(r, software),
-      orbits: PLANETS.map(p => makeMainOrbit(p, r, MAX_ORBIT_AU, 0.86 * zoom)),
-    };
   }
 
   function advanceMainOrbit(orbit, fan, earthTurns, color) {
@@ -527,27 +689,18 @@
     drawOrbitGuide(ctx, size, r, r, rE, 'rgba(247,234,201,0.90)', true, 2);
     drawSun(ctx, r, r, rE * 0.20);
 
-    let earth;
-    let earthAlpha = 0;
     for (const { p, g, t } of orbits) {
       const alpha = orbitFade(p, t);
-      if (alpha <= 0.004) continue;
       const chord = chordGeom(p, g, t);
-      earth = { x: chord.ax, y: chord.ay };
-      earthAlpha = Math.max(earthAlpha, alpha);
-
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = rgba(p.line, 0.68);
-      ctx.lineWidth = Math.max(0.6, size * 0.001);
-      ctx.beginPath(); ctx.moveTo(chord.ax, chord.ay); ctx.lineTo(chord.bx, chord.by); ctx.stroke();
-      drawPlanetBody(ctx, p, chord.bx, chord.by, Math.min(size * 0.007, g.rP * 0.24));
-      ctx.restore();
+      if (alpha > 0.004) {
+        ctx.strokeStyle = rgba(p.line, 0.68 * alpha);
+        ctx.lineWidth = Math.max(0.6, size * 0.001);
+        ctx.beginPath(); ctx.moveTo(chord.ax, chord.ay); ctx.lineTo(chord.bx, chord.by); ctx.stroke();
+      }
+      drawPlanetBody(ctx, p, chord.bx, chord.by, Math.min(size * 0.009, g.rP * 0.24));
     }
-    if (earth) {
-      ctx.globalAlpha = earthAlpha;
-      drawEarth(ctx, earth.x, earth.y, rE * 0.23);
-    }
+    const earthAngle = TAU * earthTurns + EARTH_START_ANGLE;
+    drawEarth(ctx, r + Math.cos(earthAngle) * rE, r + Math.sin(earthAngle) * rE, rE * 0.23);
     ctx.restore();
   }
 
@@ -571,7 +724,7 @@
   }
 
   function apPos(p, t) {
-    return { ae: TAU * t / p.TEanim + 0.75, ap: TAU * t / p.Tanim - 0.55 };
+    return { ae: TAU * t / p.TEanim + EARTH_START_ANGLE, ap: TAU * t / p.Tanim - 0.55 };
   }
 
   function chordGeom(p, g, t) {
@@ -581,6 +734,128 @@
     const bx = g.cx + Math.cos(a.ap) * g.rP;
     const by = g.cy + Math.sin(a.ap) * g.rP;
     return { ax, ay, bx, by };
+  }
+
+  function keplerOrbit(name, years) {
+    const [elements, rates, correction] = KEPLER_ELEMENTS[name];
+    const century = years / 100;
+    const [a, e, inclination, longitude, perihelion, node] = elements.map((value, i) => value + rates[i] * century);
+    let mean = longitude - perihelion;
+    if (correction) {
+      const [b, c, s, f] = correction;
+      const phase = f * century * D2R;
+      mean += b * century * century + c * Math.cos(phase) + s * Math.sin(phase);
+    }
+    const m = ((mean % 360 + 540) % 360 - 180) * D2R;
+    const omega = (perihelion - node) * D2R;
+    const cosNode = Math.cos(node * D2R), sinNode = Math.sin(node * D2R);
+    const cosOmega = Math.cos(omega), sinOmega = Math.sin(omega);
+    const cosI = Math.cos(inclination * D2R), sinI = Math.sin(inclination * D2R);
+    return {
+      a, b: a * Math.sqrt(1 - e * e), e, m,
+      xx: cosNode * cosOmega - sinNode * sinOmega * cosI,
+      yx: sinNode * cosOmega + cosNode * sinOmega * cosI,
+      xy: -cosNode * sinOmega - sinNode * cosOmega * cosI,
+      yy: -sinNode * sinOmega + cosNode * cosOmega * cosI,
+      zx: sinOmega * sinI,
+      zy: cosOmega * sinI,
+    };
+  }
+
+  function keplerPosition(orbit) {
+    const { a, b, e, m, xx, xy, yx, yy, zx, zy } = orbit;
+    let anomaly = m;
+    // 牛顿迭代解 E − e sin(E) = M。八颗行星的偏心率均低于 0.21。
+    for (let i = 0; i < 6; i++) {
+      anomaly -= (anomaly - e * Math.sin(anomaly) - m) / (1 - e * Math.cos(anomaly));
+    }
+    const x = a * (Math.cos(anomaly) - e);
+    const y = b * Math.sin(anomaly);
+    return { x: xx * x + xy * y, y: yx * x + yy * y, z: zx * x + zy * y };
+  }
+
+  function projectKepler({ x, y }, { cx, cy, scale }) {
+    return { x: cx + scale * x, y: cy - scale * y };
+  }
+
+  function keplerPoint(orbit, g) {
+    return projectKepler(keplerPosition(orbit), g);
+  }
+
+  function keplerChord(p, g, t) {
+    const earth = keplerPoint(keplerOrbit('地球', t), g);
+    const planet = keplerPoint(keplerOrbit(p.west, t), g);
+    return { ax: earth.x, ay: earth.y, bx: planet.x, by: planet.y };
+  }
+
+  // TT − UT1 的估算值（秒）。系数按最低次到最高次排列。
+  // https://eclipse.gsfc.nasa.gov/SEcat5/deltatpoly.html
+  function deltaT(year) {
+    const intervals = [
+      [500, 0, .01, [10583.6, -1014.41, 33.78311, -5.952053, -.1798452, .022174192, .0090316521]],
+      [1600, 1000, .01, [1574.2, -556.01, 71.23472, .319781, -.8503463, -.005050998, .0083572073]],
+      [1700, 1600, 1, [120, -.9808, -.01532, 1 / 7129]],
+      [1800, 1700, 1, [8.83, .1603, -.0059285, .00013336, -1 / 1174000]],
+      [1860, 1800, 1, [13.72, -.332447, .0068612, .0041116, -.00037436, .0000121272, -.0000001699, .000000000875]],
+      [1900, 1860, 1, [7.62, .5737, -.251754, .01680668, -.0004473624, 1 / 233174]],
+      [1920, 1900, 1, [-2.79, 1.494119, -.0598939, .0061966, -.000197]],
+      [1941, 1920, 1, [21.20, .84493, -.076100, .0020936]],
+      [1961, 1950, 1, [29.07, .407, -1 / 233, 1 / 2547]],
+      [1986, 1975, 1, [45.45, 1.067, -1 / 260, -1 / 718]],
+      [2005, 2000, 1, [63.86, .3345, -.060374, .0017275, .000651814]],
+      [2050, 2000, 1, [62.92, .32217, .005589]],
+    ];
+    const interval = intervals.find(([limit]) => year < limit);
+    if (interval) {
+      const [, origin, scale, coefficients] = interval;
+      const t = (year - origin) * scale;
+      return coefficients.reduceRight((value, coefficient) => value * t + coefficient, 0);
+    }
+    return -20 + 32 * ((year - 1820) / 100) ** 2 - .5628 * Math.max(0, 2150 - year);
+  }
+
+  function makeEpoch(date, time, observer) {
+    const ut = new Date(`${date}T${time}+08:00`);
+    const days = (ut.getTime() - Date.UTC(2000, 0, 1, 12)) / 86400000;
+    const decimalYear = ut.getUTCFullYear() + (ut.getUTCMonth() + 0.5) / 12;
+    // UTC 近似 UT1，以 TT 近似轨道计算所用的 TDB。
+    const years = (days + deltaT(decimalYear) / 86400) / 365.25;
+    return { label: `${date} ${time}`, days, years, observer };
+  }
+
+  function equatorialOfDate({ x, y, z }, years) {
+    const obliquity = 23.43928 * D2R;
+    const equatorialY = y * Math.cos(obliquity) - z * Math.sin(obliquity);
+    const equatorialZ = y * Math.sin(obliquity) + z * Math.cos(obliquity);
+    // IAU 1976 平赤道岁差，从 J2000 转到观测日期。
+    const t = years / 100;
+    const zeta = (2306.2181 + (0.30188 + 0.017998 * t) * t) * t * D2R / 3600;
+    const theta = (2004.3109 - (0.42665 + 0.041833 * t) * t) * t * D2R / 3600;
+    const zRotation = (2306.2181 + (1.09468 + 0.018203 * t) * t) * t * D2R / 3600;
+    const a = x * Math.sin(zeta) + equatorialY * Math.cos(zeta);
+    const b = x * Math.cos(zeta) - equatorialY * Math.sin(zeta);
+    const c = b * Math.cos(theta) - equatorialZ * Math.sin(theta);
+    return {
+      x: c * Math.cos(zRotation) - a * Math.sin(zRotation),
+      y: c * Math.sin(zRotation) + a * Math.cos(zRotation),
+      z: b * Math.sin(theta) + equatorialZ * Math.cos(theta),
+    };
+  }
+
+  function localHorizon({ x, y, z }, days, { longitude, latitude }) {
+    // 格林尼治平恒星时加东经，再将赤道坐标转为本地东、北、天顶三个方向。
+    // https://aa.usno.navy.mil/faq/GAST
+    const meridian = ((18.697375 + 24.065709824279 * days) % 24 * 15 + longitude) * D2R;
+    const sinLat = Math.sin(latitude * D2R), cosLat = Math.cos(latitude * D2R);
+    const east = y * Math.cos(meridian) - x * Math.sin(meridian);
+    const eccentricitySquared = 0.00669437999014;
+    const observerRadius = (6378.137 / 149597870.7) / Math.sqrt(1 - eccentricitySquared * sinLat * sinLat);
+    const meridianDistance = x * Math.cos(meridian) + y * Math.sin(meridian) - observerRadius * cosLat;
+    const poleDistance = z - observerRadius * (1 - eccentricitySquared) * sinLat;
+    const north = poleDistance * cosLat - meridianDistance * sinLat;
+    const up = meridianDistance * cosLat + poleDistance * sinLat;
+    const azimuth = (Math.atan2(east, north) / D2R + 360) % 360;
+    return { azimuth, altitude: Math.atan2(up, Math.hypot(north, east)) / D2R };
   }
 
   function drawOrbitGuides(ctx, S, p, { cx, cy, rE, rP }) {
@@ -656,7 +931,8 @@
 
     // 标题
     const ty = S * 0.072;
-    const tw = text(ctx, `地球 × ${p.west} · ${p.name}`, S * 0.545, ty, {
+    const title = language === 'en' ? `Earth × ${planetDisplayName(p)}` : `地球 × ${p.west} · ${planetDisplayName(p)}`;
+    const tw = text(ctx, title, S * 0.545, ty, {
       size: S * 0.0225, spacing: S * 0.0022, color: 'rgba(240,230,206,0.96)', shadow: S * 0.01,
     });
     for (const dir of [-1, 1]) {
@@ -687,7 +963,7 @@
     ctx.font = `500 ${S * 0.030}px ${SERIF}`;
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = 'rgba(243,229,196,0.9)';
-    ctx.fillText('年', lx + nw + S * 0.008, S * 0.262);
+    ctx.fillText(tr('年'), lx + nw + S * 0.008, S * 0.262);
     ctx.restore();
 
     text(ctx, p.tag, lx, S * 0.312, {
@@ -714,7 +990,7 @@
     return Math.min(Math.floor(p.years * rate) + 1, Math.floor(t * rate));
   }
 
-  function addChords(target, S, p, g, rate, from, to, color) {
+  function addChords(target, S, p, g, rate, from, to, color, sampleChord = chordGeom) {
     if (from >= to) return;
     const o = target.getContext('2d');
     o.save();
@@ -725,7 +1001,7 @@
 
     for (let i = from; i < to; i++) {
       const t = i / rate;
-      const c = chordGeom(p, g, t);
+      const c = sampleChord(p, g, t);
       const hue = chordHue(t, p);
       o.beginPath(); o.moveTo(c.ax, c.ay); o.lineTo(c.bx, c.by);
 
@@ -824,6 +1100,165 @@
 
   function orbitFade(p, t) {
     return clamp((p.years - t) / (p.years * 0.03), 0, 1);
+  }
+
+  function keplerLegend(planets) {
+    return [{ name: '地球', color: [153, 213, 248] }, ...planets.map(p => ({ p, name: p.west, color: p.line }))];
+  }
+
+  function buildKeplerView(S, planets, software = false) {
+    const years = Math.max(...planets.map(p => p.years));
+    const legend = keplerLegend(planets);
+    const maxDistance = Math.max(...legend.flatMap(({ name }) => [0, years].map(t => {
+      const { a, e } = keplerOrbit(name, t);
+      return a * (1 + e);
+    })));
+    const r = S * 0.368;
+    const g = { cx: S * 0.5, cy: S * 0.535, scale: r * 0.88 / maxDistance };
+    const bg = makeOrbitCanvas(S / 2, software);
+    drawKeplerBackground(bg, S, g, r, legend);
+    return {
+      planets, years, r, g, bg, legend, t: 0,
+      fan: makeOrbitCanvas(S / 2, software),
+      tracks: planets.map(p => ({ p, rate: chordRate(p), drawn: 0 })),
+    };
+  }
+
+  function drawKeplerBackground(bg, S, g, r, legend) {
+    const ctx = bg.getContext('2d');
+    paintSpace(ctx, S, g.cx, g.cy, 0x1a2b3c, true);
+    drawDisc(ctx, [23, 32, 49], g.cx, g.cy, r);
+    text(ctx, '轨迹合成 · 椭圆轨道', g.cx, S * 0.068, {
+      size: S * 0.025, spacing: S * 0.002, color: '#f0e6ce', shadow: S * 0.01,
+    });
+    legend.forEach(({ name, color }, i) => {
+      const x = g.cx + (i - (legend.length - 1) / 2) * S * 0.105;
+      text(ctx, name, x, S * 0.944, { size: S * 0.014, color: rgba(color, 0.94) });
+    });
+  }
+
+  function drawKeplerGuide(ctx, S, { cx, cy, scale }, orbit, color, dashed) {
+    const { a, b, e, xx, xy, yx, yy } = orbit;
+    ctx.beginPath();
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.transform(scale * xx, -scale * yx, scale * xy, -scale * yy, 0, 0);
+    ctx.ellipse(-a * e, 0, a, b, 0, 0, TAU);
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = rgba(color, dashed ? 0.82 : 0.65);
+    ctx.lineWidth = Math.max(1, S * 0.001);
+    if (dashed) ctx.setLineDash([S * 0.003, S * 0.002]);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawKeplerView(ctx, S, view, { t, playing, recording, keepBodies }) {
+    const { g, r, fan, tracks, legend, years } = view;
+    if (t < view.t) {
+      fan.getContext('2d').clearRect(0, 0, S, S);
+      for (const track of tracks) track.drawn = 0;
+    }
+    view.t = t;
+    for (const track of tracks) {
+      const { p, rate, drawn } = track;
+      const want = chordCount(p, Math.min(t, p.years), rate);
+      addChords(fan, S, p, g, rate, drawn, want, p.line, keplerChord);
+      track.drawn = want;
+    }
+
+    ctx.clearRect(0, 0, S, S);
+    ctx.drawImage(view.bg, 0, 0);
+    drawOrbitFan(ctx, fan, g.cx, g.cy, r);
+    const orbits = legend.map(({ name, color }, i) => {
+      const orbit = keplerOrbit(name, t);
+      drawKeplerGuide(ctx, S, g, orbit, color, i === 0);
+      return keplerPoint(orbit, g);
+    });
+    drawSun(ctx, g.cx, g.cy, Math.min(S * 0.006, g.scale * 0.18));
+
+    const earth = orbits[0];
+    const bodyAlpha = keepBodies ? 1 : orbitFade(view, t);
+    tracks.forEach(({ p }, i) => {
+      const planet = orbits[i + 1];
+      const alpha = orbitFade(p, t);
+      if (alpha <= 0.004) return;
+      ctx.strokeStyle = rgba(p.line, 0.6 * alpha);
+      ctx.lineWidth = Math.max(0.7, S * 0.001);
+      ctx.beginPath(); ctx.moveTo(earth.x, earth.y); ctx.lineTo(planet.x, planet.y); ctx.stroke();
+    });
+    if (bodyAlpha > 0.004) {
+      ctx.save();
+      ctx.globalAlpha = bodyAlpha;
+      drawEarth(ctx, earth.x, earth.y, Math.min(S * 0.006, g.scale * 0.24));
+      tracks.forEach(({ p }, i) => {
+        const { x, y } = orbits[i + 1];
+        drawPlanetBody(ctx, p, x, y, Math.min(S * 0.007, Math.hypot(x - g.cx, y - g.cy) * 0.24));
+      });
+      ctx.restore();
+    }
+    text(ctx, `J2000 + ${formatYears(t.toFixed(1))} · ${tr('黄道面投影')}`, g.cx, S * 0.116, {
+      size: S * 0.016, spacing: S * 0.001, color: '#c4b28e',
+    });
+    if (!recording) drawDetailControls(ctx, S, playing, t >= years);
+  }
+
+  function epochBodies(planets, { years, days, observer }) {
+    const earth = keplerPosition(keplerOrbit('地球', years));
+    return keplerLegend(planets).map((body) => {
+      const orbit = keplerOrbit(body.name, years);
+      const position = body.p ? keplerPosition(orbit) : earth;
+      const distance = Math.hypot(position.x, position.y, position.z);
+      const longitude = (Math.atan2(position.y, position.x) / D2R + 360) % 360;
+      if (!observer || !body.p) return { ...body, orbit, position, distance, longitude };
+
+      // 按行星到地球的光行时回推一次近似发光位置。
+      const lightSeconds = Math.hypot(position.x - earth.x, position.y - earth.y, position.z - earth.z) * 499.00478;
+      const emitted = keplerPosition(keplerOrbit(body.name, years - lightSeconds / (86400 * 365.25)));
+      const relative = { x: emitted.x - earth.x, y: emitted.y - earth.y, z: emitted.z - earth.z };
+      const horizon = localHorizon(equatorialOfDate(relative, years), days, observer);
+      return { ...body, orbit, position, distance, longitude, horizon };
+    });
+  }
+
+  function drawEpochView(ctx, S, planets, epoch, interactive) {
+    const bodies = epochBodies(planets, epoch);
+    const r = S * 0.303;
+    const maxDistance = Math.max(...bodies.map(({ orbit }) => orbit.a * (1 + orbit.e)));
+    const g = { cx: S * 0.5, cy: S * 0.464, scale: r * 0.88 / maxDistance };
+    paintSpace(ctx, S, g.cx, g.cy, 0x1a2b3c, true);
+    drawDisc(ctx, [23, 32, 49], g.cx, g.cy, r);
+    for (const { orbit, color, p } of bodies) drawKeplerGuide(ctx, S, g, orbit, color, !p);
+    drawSun(ctx, g.cx, g.cy, Math.min(S * 0.006, g.scale * 0.18));
+    for (const { p, position } of bodies) {
+      const { x, y } = projectKepler(position, g);
+      if (p) drawPlanetBody(ctx, p, x, y, Math.min(S * 0.007, Math.hypot(x - g.cx, y - g.cy) * 0.24));
+      else drawEarth(ctx, x, y, Math.min(S * 0.006, g.scale * 0.24));
+    }
+
+    text(ctx, '轨迹合成 · 行星位置', g.cx, S * 0.065, { size: S * 0.025, color: '#f0e6ce' });
+    text(ctx, `${epoch.label} · ${tr('北京时间')}`, g.cx, S * 0.110, { size: S * 0.016, spacing: S * 0.0008, color: '#e5d3a5' });
+    if (epoch.observer) {
+      const { latitude, longitude } = epoch.observer;
+      text(ctx, `${tr('经度')} ${longitude}° · ${tr('纬度')} ${latitude}°`, g.cx, S * 0.137, { size: S * 0.013, color: '#c4b28e' });
+    }
+
+    const columnCount = Math.ceil(bodies.length / 2);
+    bodies.forEach(({ name, color, distance, longitude, horizon, p }, i) => {
+      const row = Math.floor(i / columnCount);
+      const count = Math.min(columnCount, bodies.length - row * columnCount);
+      const x = g.cx + (i % columnCount - (count - 1) / 2) * S * 0.216;
+      const y = S * (0.807 + row * 0.074);
+      const angle = (value) => ((Math.round(value * 10) % 3600) / 10).toFixed(1);
+      let value = `${angle(longitude)}° · ${distance.toFixed(2)} AU`;
+      if (horizon) value = `${angle(horizon.azimuth)}° · ${horizon.altitude.toFixed(1)}°`;
+      else if (epoch.observer && !p) value = '观测地点';
+      text(ctx, name, x, y, { size: S * 0.019, color: rgba(color, 1) });
+      text(ctx, value, x, y + S * 0.028, { size: S * 0.015, color: '#eee0bd' });
+    });
+    const caption = epoch.observer ? '方位角 · 几何地平高度（真北 0°，顺时针）' : '日心黄经 · 距日距离';
+    text(ctx, caption, g.cx, S * 0.943, { size: S * 0.013, color: '#c4b28e' });
+    if (interactive) drawDetailControls(ctx, S, false, false, true);
   }
 
   function drawOrbitFrame(ctx, S, p, g, o, showBodyLabels = true) {
@@ -932,11 +1367,11 @@
     for (const [label, val, unit] of items) {
       ctx.save();
       ctx.font = `400 ${S * 0.0135}px ${SERIF}`;
-      const w1 = ctx.measureText(label).width + S * 0.008;
+      const w1 = ctx.measureText(tr(label)).width + S * 0.008;
       ctx.font = `300 ${S * 0.0215}px ${SERIF}`;
       const w2 = ctx.measureText(val).width;
       ctx.font = `400 ${S * 0.0135}px ${SERIF}`;
-      const w3 = unit ? ctx.measureText(unit).width + S * 0.005 : 0;
+      const w3 = unit ? ctx.measureText(tr(unit)).width + S * 0.005 : 0;
       ctx.restore();
       widths.push([w1, w2, w3]);
       totalW += w1 + w2 + w3;
@@ -971,8 +1406,10 @@
     ctx.stroke();
     ctx.restore();
 
-    if (o.recording) return;
+    if (!o.recording) drawDetailControls(ctx, S, o.playing, t >= p.years);
+  }
 
+  function drawDetailControls(ctx, S, playing, finished, backOnly = false) {
     // 返回
     const backX = S * 0.056, backY = S * 0.062, bs = S * 0.022;
     ctx.save();
@@ -986,6 +1423,7 @@
     ctx.lineTo(backX + bs * 0.35, backY + bs * 0.5);
     ctx.stroke();
     ctx.restore();
+    if (backOnly) return;
 
     // 播放 / 重播
     const bx = S * 0.936, by = S * 0.062, br = S * 0.021;
@@ -998,10 +1436,10 @@
     ctx.stroke();
 
     ctx.fillStyle = 'rgba(240,228,196,0.9)';
-    if (o.playing && t < p.years) {
+    if (playing && !finished) {
       ctx.fillRect(bx - br * 0.30, by - br * 0.34, br * 0.20, br * 0.68);
       ctx.fillRect(bx + br * 0.10, by - br * 0.34, br * 0.20, br * 0.68);
-    } else if (t >= p.years) {
+    } else if (finished) {
       ctx.strokeStyle = 'rgba(240,228,196,0.9)';
       ctx.lineWidth = Math.max(1.4, br * 0.13);
       ctx.lineCap = 'round';
@@ -1029,6 +1467,8 @@
   const state = {
     view: 'main',
     p: null,
+    composite: null,
+    epoch: null,
     t: 0,
     playing: true,
     rate: 120,
@@ -1040,6 +1480,7 @@
     hover: null,
     speed: 1,
     keepBodies: false,
+    keepCompositeBodies: true,
     recording: false,
     recStart: 0,
     stopRecording: null,
@@ -1048,6 +1489,7 @@
   function openDetail(p, S) {
     state.view = 'detail';
     state.p = p;
+    state.epoch = null;
     state.t = 0;
     state.playing = true;
     state.drawn = 0;
@@ -1056,39 +1498,107 @@
     state.S = S;
     state.rate = chordRate(p);
     state.dirty = true;
-    showDetailBar();
+    updateViewControls();
   }
 
-  // ── 详情页控件：结束后是否保留星球 / 播放速度
+  function openComposite() {
+    state.view = 'composite';
+    state.p = null;
+    state.epoch = null;
+    state.composite = buildKeplerView(S, mainView.planets);
+    resetDetail();
+    updateViewControls();
+  }
+
+  function detailYears() {
+    return state.view === 'composite' ? state.composite.years : state.p.years;
+  }
+
+  function detailPlaybackSeconds() {
+    return state.view === 'composite' ? detailYears() * MAIN_EARTH_PERIOD_SECONDS : PLAYBACK_SECONDS;
+  }
+
+  // ── 首页和详情页控件
   const detailbarEl = document.getElementById('detailbar');
-  const zoomBar = document.getElementById('composite-zoom');
-  const zoomSelect = document.getElementById('zoom');
+  const languageSelect = document.getElementById('language');
+  const planetFilterSetting = document.getElementById('planet-filter-setting');
+  const planetSelection = document.getElementById('planet-selection');
+  const homeSpeedSetting = document.getElementById('home-speed-setting');
+  const homeSpeedSelect = document.getElementById('home-speed');
+  const epochOpen = document.getElementById('epoch-open');
+  const epochResume = document.getElementById('epoch-resume');
+  const epochDialog = document.getElementById('epoch-dialog');
+  const epochDate = document.getElementById('epoch-date');
+  const epochTime = document.getElementById('epoch-time');
+  const epochLongitude = document.getElementById('epoch-longitude');
+  const epochLatitude = document.getElementById('epoch-latitude');
   const bodiesBtn = document.getElementById('bodies');
   const bodiesLabel = document.getElementById('bodies-label');
   const spdValEl = document.getElementById('spd-val');
   const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+  for (const speed of SPEEDS) homeSpeedSelect.add(new Option(`${speed}×`, String(speed)));
+  homeSpeedSelect.value = '1';
 
   function updateDetailBar() {
-    bodiesBtn.classList.toggle('on', state.keepBodies);
-    bodiesLabel.textContent = state.keepBodies ? '完成后显示星球' : '完成后隐藏星球';
+    const keep = state.view === 'composite' ? state.keepCompositeBodies : state.keepBodies;
+    bodiesBtn.classList.toggle('on', keep);
+    bodiesLabel.textContent = tr(keep ? '完成后显示星球' : '完成后隐藏星球');
     spdValEl.textContent = `${state.speed}×`;
   }
-  function showDetailBar() {
-    zoomBar.hidden = true;
-    detailbarEl.classList.add('show');
-    updateDetailBar();
+  function updateViewControls() {
+    const main = state.view === 'main';
+    const composite = state.view === 'composite';
+    planetFilterSetting.hidden = !main && !composite;
+    homeSpeedSetting.hidden = !main;
+    epochOpen.hidden = !composite;
+    epochResume.hidden = !state.epoch;
+    detailbarEl.classList.toggle('show', !main && !state.epoch);
+    if (!main) updateDetailBar();
   }
-  function hideDetailBar() {
-    detailbarEl.classList.remove('show');
-    zoomBar.hidden = false;
+
+  epochOpen.addEventListener('click', () => {
+    if (state.recording) return;
+    epochDate.value ||= new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+    epochDialog.showModal();
+  });
+  document.getElementById('epoch-cancel').addEventListener('click', () => epochDialog.close());
+  epochResume.addEventListener('click', () => {
+    if (state.recording) return;
+    state.epoch = null;
+    updateViewControls();
+    drawScreen();
+  });
+  for (const field of [epochLongitude, epochLatitude]) {
+    field.addEventListener('input', () => {
+      epochLongitude.setCustomValidity('');
+      epochLatitude.setCustomValidity('');
+    });
   }
+  document.getElementById('epoch-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (state.recording || state.view !== 'composite') return;
+    const hasLongitude = epochLongitude.value !== '';
+    const hasLatitude = epochLatitude.value !== '';
+    if (hasLongitude !== hasLatitude) {
+      const missing = hasLongitude ? epochLatitude : epochLongitude;
+      missing.setCustomValidity(tr('请同时填写经度和纬度。'));
+      missing.reportValidity();
+      return;
+    }
+    const observer = hasLongitude ? { longitude: epochLongitude.valueAsNumber, latitude: epochLatitude.valueAsNumber } : null;
+    state.epoch = makeEpoch(epochDate.value, epochTime.value || '00:00', observer);
+    epochDialog.close();
+    updateViewControls();
+    drawScreen();
+  });
 
   bodiesBtn.addEventListener('click', () => {
     if (state.recording) return;
-    state.keepBodies = !state.keepBodies;
+    const key = state.view === 'composite' ? 'keepCompositeBodies' : 'keepBodies';
+    state[key] = !state[key];
     updateDetailBar();
     state.dirty = true;
-    toast(state.keepBodies ? '播放结束后保留星球' : '播放结束后隐藏星球');
+    toast(state[key] ? '播放结束后保留星球' : '播放结束后隐藏星球');
   });
 
   function nudgeSpeed(dir) {
@@ -1117,21 +1627,42 @@
   state.S = S;
 
   const cache = document.createElement('canvas');
-  const mainView = buildMain(cache, S, Number(zoomSelect.value));
-  let mainStart = null;
+  const selectedPlanets = () => planetSelection.value === 'classical' ? CLASSICAL_PLANETS : PLANETS;
+  let mainView = buildMain(cache, S, selectedPlanets());
+  let mainClock = null;
   let mainEarthTurns = 0;
+  let homeSpeed = Number(homeSpeedSelect.value);
 
-  zoomSelect.addEventListener('change', () => {
+  planetSelection.addEventListener('change', () => {
     if (state.recording) return;
-    const { x, y, r } = mainView.composite;
-    mainView.composite = makeComposite(x, y, r, Number(zoomSelect.value));
+    const planets = selectedPlanets();
+    mainView = buildMain(cache, S, planets);
+    if (state.view === 'composite') {
+      state.composite = buildKeplerView(S, planets);
+      state.t = Math.min(state.t, state.composite.years);
+    }
+    state.hover = null;
     drawScreen();
   });
+
+  homeSpeedSelect.addEventListener('change', () => {
+    if (state.recording) return;
+    advanceMainClock(performance.now());
+    homeSpeed = Number(homeSpeedSelect.value);
+    drawScreen();
+  });
+
+  function advanceMainClock(ts) {
+    const previous = mainClock ?? ts;
+    mainClock = Math.max(previous, ts);
+    const turns = (mainClock - previous) * homeSpeed / (MAIN_EARTH_PERIOD_SECONDS * 1000);
+    mainEarthTurns = Math.min(MAX_EARTH_TURNS, mainEarthTurns + turns);
+  }
 
   function drawMainFrame(target, background, view, earthTurns) {
     target.clearRect(0, 0, background.width, background.height);
     target.drawImage(background, 0, 0);
-    drawMainOrbits(target, view, earthTurns);
+    drawMainOrbits(target, view, Math.min(earthTurns, view.totalTurns));
   }
 
   function drawScreen() {
@@ -1146,6 +1677,10 @@
         ctx.beginPath(); ctx.arc(h.x, h.y, h.r + S * 0.004, 0, TAU); ctx.stroke();
         ctx.restore();
       }
+    } else if (state.view === 'composite') {
+      const { t, playing, recording, keepCompositeBodies } = state;
+      if (state.epoch) drawEpochView(ctx, S, state.composite.planets, state.epoch, true);
+      else drawKeplerView(ctx, S, state.composite, { t, playing, recording, keepBodies: keepCompositeBodies });
     } else {
       drawDetail(ctx, S, state.p, state);
     }
@@ -1157,32 +1692,34 @@
     const dt = lastTs ? Math.min(0.06, (ts - lastTs) / 1000) : 0;
     lastTs = ts;
 
-    if (mainEarthTurns < MAIN_TOTAL_EARTH_TURNS) {
-      mainStart ??= ts;
-      mainEarthTurns = Math.min(MAIN_TOTAL_EARTH_TURNS,
-                               (ts - mainStart) / (MAIN_EARTH_PERIOD_SECONDS * 1000));
-      if (state.view === 'main' && !state.recording) drawScreen();
+    if (mainEarthTurns < MAX_EARTH_TURNS) {
+      const needsFrame = mainEarthTurns < mainView.totalTurns;
+      advanceMainClock(ts);
+      if (needsFrame && state.view === 'main' && !state.recording) drawScreen();
     }
     if (state.recording) {
       const s = recordingSeconds();
       if (s !== state.recSec) { state.recSec = s; updateRecButton(); }
       return;
     }
-    if (state.view !== 'detail') return;
+    if (state.view === 'main' || state.epoch || epochDialog.open) return;
 
-    if (state.playing && state.t < state.p.years) {
-      const dur = PLAYBACK_SECONDS / (state.speed || 1);
-      state.t = Math.min(state.p.years, state.t + dt * state.p.years / dur);
+    const years = detailYears();
+    if (state.playing && state.t < years) {
+      const dur = detailPlaybackSeconds() / state.speed;
+      state.t = Math.min(years, state.t + dt * years / dur);
       state.dirty = true;
     }
 
-    const want = chordCount(state.p, state.t, state.rate);
-    if (want > state.drawn) {
-      const g = detailGeom(S, state.p);
-      const fan = ensureFan(S);
-      addChords(fan, S, state.p, g, state.rate, state.drawn, want);
-      state.drawn = want;
-      state.dirty = true;
+    if (state.view === 'detail') {
+      const want = chordCount(state.p, state.t, state.rate);
+      if (want > state.drawn) {
+        const g = detailGeom(S, state.p);
+        const fan = ensureFan(S);
+        addChords(fan, S, state.p, g, state.rate, state.drawn, want);
+        state.drawn = want;
+        state.dirty = true;
+      }
     }
 
     if (state.dirty) { drawScreen(); state.dirty = false; }
@@ -1191,6 +1728,11 @@
 
   function hitAt(x, y) {
     if (state.view !== 'main') return null;
+    const c = mainView.composite;
+    if (Math.hypot(x - c.x, y - c.y) < c.r ||
+        (Math.abs(x - c.x) < S * 0.064 && Math.abs(y - (c.y + c.r + S * 0.025)) < S * 0.018)) {
+      return c;
+    }
     for (const h of mainView.discs) {
       if (Math.hypot(x - h.x, y - h.y) < h.r) return h;
     }
@@ -1210,7 +1752,7 @@
     const { x, y } = toCanvas(e);
     const h = hitAt(x, y);
     canvas.style.cursor = h ? 'pointer' : 'default';
-    const changed = (h ? h.p : null) !== (state.hover ? state.hover.p : null);
+    const changed = h !== state.hover;
     state.hover = h;
     if (changed) drawScreen();
   });
@@ -1222,51 +1764,47 @@
       const h = hitAt(x, y);
       if (h) {
         state.hover = null;
-        openDetail(h.p, S);
-        state.dirty = true;
+        if (h === mainView.composite) openComposite();
+        else openDetail(h.p, S);
       }
       return;
     }
 
     const back = { x: S * 0.056, y: S * 0.062, r: S * 0.030 };
     if (Math.hypot(x - back.x, y - back.y) < back.r) {
-      state.view = 'main';
-      state.bg = null;
-      state.fan = null;
-      state.dirty = true;
-      hideDetailBar();
-      drawScreen();
+      returnHome();
       return;
     }
 
-    const play = { x: S * 0.936, y: S * 0.062, r: S * 0.030 };
-    if (Math.hypot(x - play.x, y - play.y) < play.r) {
-      if (state.t >= state.p.years) resetDetail();
-      else state.playing = !state.playing;
-      state.dirty = true;
-      return;
-    }
-
-    if (state.t >= state.p.years) resetDetail();
-    else state.playing = !state.playing;
-    state.dirty = true;
+    toggleDetailPlayback();
   });
 
+  function toggleDetailPlayback() {
+    if (state.epoch) return;
+    if (state.t >= detailYears()) resetDetail();
+    else state.playing = !state.playing;
+    state.dirty = true;
+  }
+
+  function returnHome() {
+    state.view = 'main';
+    state.composite = null;
+    state.epoch = null;
+    state.bg = null;
+    state.fan = null;
+    state.dirty = true;
+    updateViewControls();
+    drawScreen();
+  }
+
   window.addEventListener('keydown', (e) => {
-    if (state.recording) return;
-    if (e.key === 'Escape' && state.view === 'detail') {
-      state.view = 'main';
-      state.bg = null;
-      state.fan = null;
-      state.dirty = true;
-      hideDetailBar();
-      drawScreen();
+    if (state.recording || state.view === 'main' || epochDialog.open) return;
+    if (e.key === 'Escape') {
+      returnHome();
     }
-    if (e.code === 'Space' && state.view === 'detail') {
+    if (e.code === 'Space') {
       e.preventDefault();
-      if (state.t >= state.p.years) resetDetail();
-      else state.playing = !state.playing;
-      state.dirty = true;
+      toggleDetailPlayback();
     }
   });
 
@@ -1274,7 +1812,8 @@
   let toastEl = document.getElementById('toast');
   let toastTimer = 0;
   function toast(msg) {
-    toastEl.textContent = msg;
+    toastEl.dataset.message = msg;
+    toastEl.textContent = tr(msg);
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
@@ -1320,18 +1859,32 @@
   }
 
   function createRecordingSource(fromMain) {
-    if (fromMain) {
-      const background = document.createElement('canvas');
-      const view = buildMain(background, MAIN_RECORD_SIZE, mainView.composite.zoom, true);
+    if (fromMain || state.view === 'composite') {
       const surface = document.createElement('canvas');
       surface.width = surface.height = MAIN_RECORD_SIZE;
       const capture = surface.getContext('2d', { alpha: false, willReadFrequently: true });
+      let paint;
+      if (fromMain) {
+        const background = document.createElement('canvas');
+        const view = buildMain(background, MAIN_RECORD_SIZE, mainView.planets, true);
+        paint = (progress) => drawMainFrame(capture, background, view, progress * view.totalTurns);
+      } else {
+        resetDetail();
+        state.playing = false;
+        const view = buildKeplerView(MAIN_RECORD_SIZE, state.composite.planets, true);
+        paint = (progress) => {
+          state.t = progress * view.years;
+          drawKeplerView(capture, MAIN_RECORD_SIZE, view, {
+            t: state.t, playing: false, recording: true, keepBodies: state.keepCompositeBodies,
+          });
+        };
+      }
       let previewTime = -Infinity;
       return {
         surface,
         drawFrame(progress, seconds = 0) {
           state.recVideoTime = seconds;
-          drawMainFrame(capture, background, view, progress * MAIN_TOTAL_EARTH_TURNS);
+          paint(progress);
           const now = performance.now();
           if (now - previewTime >= 50) {
             ctx.drawImage(surface, 0, 0, S, S);
@@ -1360,14 +1913,14 @@
 
   function updateRecButton() {
     const b = document.getElementById('rec');
+    const label = document.getElementById('rec-label');
     if (state.recording) {
       const s = recordingSeconds();
       b.classList.add('on');
-      b.innerHTML =
-        `<span class="rec-dot"></span>录制中 ${String(s).padStart(2, '0')}s · 点击结束`;
+      label.textContent = `${tr('录制中')} ${String(s).padStart(2, '0')}s · ${tr('点击结束')}`;
     } else {
       b.classList.remove('on');
-      b.innerHTML = `<span class="rec-dot"></span>录制为 MP4`;
+      label.textContent = tr('录制为 MP4');
     }
   }
 
@@ -1675,15 +2228,25 @@
       return;
     }
     const fromMain = state.view === 'main';
-    const title = fromMain ? '首页' : `${state.p.name}-${state.p.years}年`;
+    let title;
+    if (fromMain) title = tr(mainView.planets === CLASSICAL_PLANETS ? '首页-金木水火土' : '首页');
+    else if (state.view === 'composite') title = tr('轨迹合成-椭圆轨道');
+    else title = `${language === 'en' ? tr(state.p.west) : state.p.name}-${formatYears(state.p.years)}`;
     const mime = pickRecMime();
-    const duration = fromMain ? MAIN_PLAYBACK_SECONDS : PLAYBACK_SECONDS / (state.speed || 1);
+    const duration = fromMain
+      ? mainView.totalTurns * MAIN_EARTH_PERIOD_SECONDS / homeSpeed
+      : detailPlaybackSeconds() / state.speed;
+    const beforeRecording = state.epoch ? { t: state.t, playing: state.playing } : null;
     let stopped = false;
     state.recording = true;
     state.recStart = performance.now();
     state.recSec = -1;
     state.stopRecording = () => { stopped = true; };
-    zoomSelect.disabled = true;
+    planetSelection.disabled = true;
+    homeSpeedSelect.disabled = true;
+    epochOpen.disabled = true;
+    epochResume.disabled = true;
+    languageSelect.disabled = true;
     updateRecButton();
 
     try {
@@ -1694,7 +2257,7 @@
       try {
         video = await encodeFixedRecording(duration, source, () => stopped);
       } catch (err) {
-        console.warn('固定帧率录制失败', err);
+        console.warn(tr('录制失败'), err);
       }
       if (!video && mime && !stopped) {
         const fallback = createRecordingSource(fromMain);
@@ -1707,7 +2270,7 @@
 
       const ext = video.type === 'video/mp4' ? 'mp4' : 'webm';
       const a = document.createElement('a');
-      a.download = `行星花环-${title}.${ext}`;
+      a.download = `${tr('行星花环')}-${title}.${ext}`;
       a.href = URL.createObjectURL(video);
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 8000);
@@ -1715,11 +2278,16 @@
     } catch (err) {
       toast('录制失败');
     } finally {
+      if (beforeRecording) Object.assign(state, beforeRecording);
       state.recording = false;
       state.stopRecording = null;
       state.recSec = undefined;
       state.recVideoTime = undefined;
-      zoomSelect.disabled = false;
+      planetSelection.disabled = false;
+      homeSpeedSelect.disabled = false;
+      epochOpen.disabled = false;
+      epochResume.disabled = false;
+      languageSelect.disabled = false;
       updateRecButton();
       drawScreen();
     }
@@ -1735,8 +2303,15 @@
     out.width = out.height = OUT;
 
     if (state.view === 'main') {
-      const view = buildMain(out, OUT, mainView.composite.zoom);
-      drawMainOrbits(out.getContext('2d'), view, MAIN_TOTAL_EARTH_TURNS);
+      const view = buildMain(out, OUT, mainView.planets);
+      drawMainOrbits(out.getContext('2d'), view, view.totalTurns);
+    } else if (state.epoch) {
+      drawEpochView(out.getContext('2d'), OUT, state.composite.planets, state.epoch, false);
+    } else if (state.view === 'composite') {
+      const view = buildKeplerView(OUT, state.composite.planets);
+      drawKeplerView(out.getContext('2d'), OUT, view, {
+        t: state.t, playing: false, recording: false, keepBodies: state.keepCompositeBodies,
+      });
     } else {
       const p = state.p;
       const octx = out.getContext('2d');
@@ -1756,6 +2331,42 @@
     a.click();
   });
 
+  const localizedText = [...document.querySelectorAll('[data-i18n]')]
+    .map((element) => ({ element, original: element.textContent.trim() }));
+  const localizedAttributes = ['title', 'aria-label', 'placeholder'].flatMap(attribute =>
+    [...document.querySelectorAll(`[${attribute}]`)].map((element) => ({
+      element, attribute, original: element.getAttribute(attribute),
+    })).filter(({ original }) => Object.hasOwn(EN, original)));
+
+  function updateInterfaceLanguage() {
+    document.documentElement.lang = language;
+    document.title = tr('行星花环 · 日月五星的会合轨跡');
+    languageSelect.value = language;
+    for (const { element, original } of localizedText) element.textContent = tr(original);
+    for (const { element, attribute, original } of localizedAttributes) element.setAttribute(attribute, tr(original));
+    epochLatitude.setCustomValidity('');
+    epochLongitude.setCustomValidity('');
+    if (toastEl.dataset.message) toastEl.textContent = tr(toastEl.dataset.message);
+    updateDetailBar();
+    updateRecButton();
+  }
+
+  languageSelect.addEventListener('change', () => {
+    if (state.recording) return;
+    language = languageSelect.value;
+    try { localStorage.setItem(LANGUAGE_KEY, language); } catch { /* The current page still switches language. */ }
+    updateInterfaceLanguage();
+    mainView = buildMain(cache, S, mainView.planets);
+    state.hover = null;
+    state.bg = null;
+    if (state.composite) {
+      const { bg, g, r, legend } = state.composite;
+      drawKeplerBackground(bg, S, g, r, legend);
+    }
+    drawScreen();
+  });
+
+  updateInterfaceLanguage();
   drawScreen();
 
   // 调试/截图辅助
