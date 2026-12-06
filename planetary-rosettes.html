@@ -1,0 +1,1785 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>行星花环 · 日月五星的会合轨跡</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #02040a; overflow: hidden; }
+  body {
+    display: grid; place-items: center;
+    font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  }
+  #c { width: min(94vmin, 1180px); height: auto; display: block; cursor: default; }
+  #actions {
+    position: fixed; right: 20px; bottom: 20px; z-index: 5;
+    display: flex; gap: 10px; align-items: center;
+  }
+  #actions button {
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 16px; border-radius: 999px;
+    border: 1px solid rgba(232, 214, 170, .28);
+    background: rgba(10, 14, 22, .72);
+    color: #e6d7b4; font-family: inherit; font-size: 13px; letter-spacing: .14em;
+    cursor: pointer; backdrop-filter: blur(6px);
+    transition: .18s ease;
+  }
+  #actions button:hover { border-color: rgba(255, 236, 190, .6); color: #fff4d8; background: rgba(18, 24, 36, .92); }
+  #composite-zoom {
+    position: fixed; left: 20px; bottom: 20px; z-index: 5;
+    align-items: center; gap: 8px; padding: 7px 10px 7px 13px; border-radius: 999px;
+    border: 1px solid rgba(232, 214, 170, .28);
+    background: rgba(10, 14, 22, .82); color: #e6d7b4; backdrop-filter: blur(6px);
+    font-size: 12px; white-space: nowrap;
+  }
+  #composite-zoom:not([hidden]) { display: flex; }
+  #composite-zoom select {
+    padding: 2px 4px; border: 0; border-radius: 4px; background: #121824;
+    color: #f4e6c4; font: inherit; cursor: pointer;
+  }
+  @media (max-width: 480px) {
+    #composite-zoom { top: 12px; bottom: auto; left: 12px; }
+  }
+  #rec .rec-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #d9563d; box-shadow: 0 0 8px rgba(217, 86, 61, .9);
+    flex: 0 0 auto;
+  }
+  #rec.on { border-color: rgba(224, 100, 74, .75); color: #ffd8cd; }
+  #rec.on .rec-dot { animation: pulse 1.05s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .18; } }
+  #toast {
+    position: fixed; left: 50%; bottom: 78px; transform: translate(-50%, 10px);
+    padding: 9px 18px; border-radius: 999px;
+    background: rgba(8, 12, 20, .9);
+    border: 1px solid rgba(232, 214, 170, .22);
+    color: #e9ddc2; font-size: 13px; letter-spacing: .08em;
+    opacity: 0; pointer-events: none; transition: .25s ease; z-index: 6;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* 详情页：星球显示 / 速度 */
+  #detailbar {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    z-index: 5; display: none; align-items: center; gap: 8px;
+    padding: 7px 10px; border-radius: 999px;
+    border: 1px solid rgba(232, 214, 170, .20);
+    background: rgba(8, 12, 20, .74); backdrop-filter: blur(6px);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, .35);
+  }
+  #detailbar.show { display: flex; }
+  #detailbar button {
+    display: flex; align-items: center; gap: 7px;
+    padding: 7px 13px; border-radius: 999px;
+    border: 1px solid rgba(232, 214, 170, .22);
+    background: rgba(14, 19, 30, .5);
+    color: #e6d7b4; font-family: inherit; font-size: 12px; letter-spacing: .1em;
+    cursor: pointer; transition: .18s ease; white-space: nowrap;
+  }
+  #detailbar button:hover { border-color: rgba(255, 236, 190, .58); color: #fff4d8; }
+  #detailbar button.on { border-color: rgba(255, 226, 160, .52); color: #fff1cd; }
+  #detailbar .state-dot {
+    width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto;
+    background: rgba(122, 108, 84, .75);
+    box-shadow: inset 0 0 0 1px rgba(255, 240, 210, .3);
+  }
+  #detailbar button.on .state-dot {
+    background: #ffd98a; box-shadow: 0 0 7px rgba(255, 210, 130, .85);
+  }
+  #detailbar .spd-lbl { font-size: 11px; letter-spacing: .12em; color: rgba(214, 198, 164, .72); }
+  #detailbar .spd-val {
+    min-width: 46px; text-align: center; font-size: 13px; color: #f4e6c4;
+    letter-spacing: .03em; font-variant-numeric: tabular-nums;
+  }
+  #detailbar .spd-btn { padding: 4px 10px; font-size: 14px; letter-spacing: 0; line-height: 1; }
+  #detailbar .sep { width: 1px; height: 18px; background: rgba(232, 214, 170, .16); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<label id="composite-zoom">
+  合成图
+  <select id="zoom" aria-label="合成图缩放">
+    <option value="1">全景 1×</option>
+    <option value="2">2×</option>
+    <option value="4" selected>4×</option>
+    <option value="8">8×</option>
+  </select>
+</label>
+<div id="actions">
+  <button id="dl">下载 PNG</button>
+  <button id="rec"><span class="rec-dot"></span>录制为 MP4</button>
+</div>
+<div id="detailbar">
+  <button id="bodies" title="播放结束后是否保留地球与行星">
+    <span class="state-dot"></span><span id="bodies-label">完成后隐藏星球</span>
+  </button>
+  <span class="sep"></span>
+  <span class="spd-lbl">速度</span>
+  <button id="spd-down" class="spd-btn" title="慢一点">−</button>
+  <span id="spd-val" class="spd-val">1×</span>
+  <button id="spd-up" class="spd-btn" title="快一点">+</button>
+</div>
+<div id="toast"></div>
+<script>
+(() => {
+  'use strict';
+
+  const TAU = Math.PI * 2;
+  const D2R = Math.PI / 180;
+  const PLAYBACK_SECONDS = 11;
+  const MAIN_EARTH_PERIOD_SECONDS = 0.5;
+  const ORBIT_DIAL_RADIUS = 0.385;
+  const EARTH_ORBIT_AU = 1;
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const rgba = (c, a = 1, k = 1) =>
+    `rgba(${(c[0] * k) | 0},${(c[1] * k) | 0},${(c[2] * k) | 0},${a})`;
+
+  // ───────────────────────────── 数据
+  // T：公转周期（年）；a：JPL 近似轨道要素表 1 的半长轴（AU）；years：图中循环年数。
+  // https://ssd.jpl.nasa.gov/planets/approx_pos.html#table1
+  // 绘图以半长轴为圆轨道半径，保留原有的闭合周期。
+  const PLANETS = [
+    { name: '辰星', west: '水星', years: 7, T: 0.240847, a: 0.38709927,
+      tag: '水星 · 七年廿二会', tint: [56, 112, 168], line: [150, 205, 240] },
+    { name: '太白', west: '金星', years: 8, T: 0.615197, a: 0.72333566,
+      tag: '金星 · 八年五角', tint: [126, 46, 94], line: [238, 158, 200] },
+    { name: '荧惑', west: '火星', years: 15, T: 1.880848, a: 1.52371034,
+      tag: '火星 · 十五载七返', tint: [136, 50, 30], line: [238, 132, 96] },
+    { name: '岁星', west: '木星', years: 12, T: 11.8620, a: 5.20288700,
+      tag: '木星 · 十二生肖', tint: [46, 76, 46], line: [238, 204, 116] },
+    { name: '镇星', west: '土星', years: 29.5, T: 29.4571, a: 9.53667594,
+      tag: '土星 · 廿九载廿八环', tint: [36, 80, 142], line: [158, 196, 242] },
+    { name: '天王', west: '天王星', years: 84, T: 84.0110, a: 19.18916464,
+      tag: '天王星 · 八十四载', tint: [18, 94, 96], line: [96, 208, 196] },
+    { name: '海王', west: '海王星', years: 165, T: 164.790, a: 30.06992276,
+      tag: '海王星 · 一六五载', tint: [40, 44, 132], line: [134, 136, 228] },
+  ];
+
+  for (const p of PLANETS) {
+    p.synodic = 1 / Math.abs(1 - 1 / p.T);     // 会合周期（年）
+
+    // 动画周期：让整段在 p.years 处精确闭合（两条轨道都回到起点），
+    // 与真实周期的差异小于 2%，肉眼不可见。
+    p.orbits = Math.max(1, Math.round(p.years / p.T));
+    p.earthOrbits = Math.max(1, Math.floor(p.years));
+    p.Tanim = p.years / p.orbits;
+    p.TEanim = p.years / p.earthOrbits;
+    p.synAnim = 1 / Math.abs(1 / p.TEanim - 1 / p.Tanim);
+  }
+  const MAIN_TOTAL_EARTH_TURNS = Math.max(...PLANETS.map(p => p.earthOrbits));
+  const MAIN_PLAYBACK_SECONDS = MAIN_TOTAL_EARTH_TURNS * MAIN_EARTH_PERIOD_SECONDS;
+  const MAX_ORBIT_AU = Math.max(...PLANETS.map(p => p.a));
+
+  const ZODIAC = ['子鼠', '丑牛', '寅虎', '卯兔', '辰龙', '巳蛇',
+                  '午马', '未羊', '申猴', '酉鸡', '戌狗', '亥猪'];
+
+  const SERIF = '"Songti SC","Noto Serif SC","Source Han Serif SC","SimSun",serif';
+
+  // ───────────────────────────── 文本
+  function text(ctx, str, x, y, o = {}) {
+    const size = o.size || 40;
+    const spacing = o.spacing || 0;
+    ctx.save();
+    ctx.font = o.font || `500 ${size}px ${SERIF}`;
+    ctx.textBaseline = o.baseline || 'middle';
+    ctx.textAlign = 'left';
+    if (o.shadow) { ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = o.shadow; }
+    const chars = [...str];
+    let w = 0;
+    for (const c of chars) w += ctx.measureText(c).width + spacing;
+    w -= spacing;
+    let cx = o.align === 'left' ? x : o.align === 'right' ? x - w : x - w / 2;
+    ctx.fillStyle = o.color || '#e8dcc0';
+    if (o.strokeColor) {
+      ctx.strokeStyle = o.strokeColor;
+      ctx.lineWidth = o.strokeWidth || size * 0.12;
+      ctx.lineJoin = 'round';
+    }
+    for (const c of chars) {
+      if (o.strokeColor) ctx.strokeText(c, cx, y);
+      ctx.fillText(c, cx, y);
+      cx += ctx.measureText(c).width + spacing;
+    }
+    ctx.restore();
+    return w;
+  }
+
+  // ───────────────────────────── 星空
+  function paintSpace(ctx, S, cx, cy, seed, warm) {
+    ctx.fillStyle = '#010204';
+    ctx.fillRect(0, 0, S, S);
+    const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, S * 0.78);
+    bg.addColorStop(0.00, warm ? 'rgb(20,17,14)' : 'rgb(11,20,36)');
+    bg.addColorStop(0.34, warm ? 'rgb(11,10,10)' : 'rgb(7,13,24)');
+    bg.addColorStop(0.66, 'rgb(3,6,12)');
+    bg.addColorStop(1.00, 'rgb(1,2,4)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, S, S);
+
+    const rnd = mulberry32(seed);
+    for (let i = 0; i < 1500; i++) {
+      const a = rnd() * TAU;
+      const rr = Math.sqrt(rnd()) * S * 0.72;
+      const x = cx + Math.cos(a) * rr;
+      const y = cy + Math.sin(a) * rr;
+      if (x < 0 || y < 0 || x > S || y > S) continue;
+      const rad = (0.18 + rnd() * rnd() * 1.5) * (S / 2400);
+      const al = 0.04 + Math.pow(rnd(), 2.4) * 0.72;
+      const w = rnd() < 0.16;
+      ctx.fillStyle = w ? `rgba(255,232,196,${al})` : `rgba(215,230,255,${al})`;
+      ctx.beginPath(); ctx.arc(x, y, Math.max(0.3, rad), 0, TAU); ctx.fill();
+    }
+
+    for (let i = 0; i < 16; i++) {
+      const a = rnd() * TAU;
+      const rr = S * (0.10 + Math.sqrt(rnd()) * 0.62);
+      const x = cx + Math.cos(a) * rr;
+      const y = cy + Math.sin(a) * rr;
+      if (x < S * 0.04 || y < S * 0.04 || x > S * 0.96 || y > S * 0.96) continue;
+      starFlare(ctx, x, y, (0.8 + rnd() * 1.5) * (S / 2400), 0.3 + rnd() * 0.45, rnd() * 1.5);
+    }
+  }
+
+  function starFlare(ctx, x, y, r, bright, spin) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 5.5);
+    g.addColorStop(0, `rgba(255,255,255,${0.5 * bright})`);
+    g.addColorStop(0.22, `rgba(204,222,255,${0.15 * bright})`);
+    g.addColorStop(1, 'rgba(150,185,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r * 5.5, 0, TAU); ctx.fill();
+
+    const len = r * 11;
+    for (let i = 0; i < 4; i++) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(i * Math.PI / 2 + spin);
+      const lg = ctx.createLinearGradient(0, 0, len, 0);
+      lg.addColorStop(0, `rgba(255,255,255,${0.45 * bright})`);
+      lg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.strokeStyle = lg;
+      ctx.lineWidth = Math.max(0.5, r * 0.5);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(len, 0); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle = `rgba(255,255,255,${0.85 * bright})`;
+    ctx.beginPath(); ctx.arc(x, y, Math.max(0.6, r * 0.5), 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSun(ctx, cx, cy, r) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    let g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 8);
+    g.addColorStop(0, 'rgba(255,236,180,0.45)');
+    g.addColorStop(0.22, 'rgba(255,205,118,0.14)');
+    g.addColorStop(1, 'rgba(255,170,70,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, r * 8, 0, TAU); ctx.fill();
+
+    g = ctx.createRadialGradient(cx - r * 0.28, cy - r * 0.32, r * 0.08, cx, cy, r);
+    g.addColorStop(0, 'rgba(255,253,238,1)');
+    g.addColorStop(0.5, 'rgba(255,231,162,1)');
+    g.addColorStop(1, 'rgba(238,178,72,0.92)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawDisc(ctx, tint, cx, cy, rad) {
+    // 外圈柔光
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const halo = ctx.createRadialGradient(cx, cy, rad * 0.90, cx, cy, rad * 1.55);
+    halo.addColorStop(0.00, rgba(tint, 0.16));
+    halo.addColorStop(0.42, rgba(tint, 0.05));
+    halo.addColorStop(1.00, rgba(tint, 0));
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(cx, cy, rad * 1.55, 0, TAU); ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, TAU); ctx.clip();
+
+    // 发光球体：中心亮、边缘深
+    const g = ctx.createRadialGradient(cx, cy, rad * 0.02, cx, cy, rad);
+    g.addColorStop(0.00, rgba(tint, 1, 1.34));
+    g.addColorStop(0.14, rgba(tint, 1, 1.16));
+    g.addColorStop(0.40, rgba(tint, 1, 1.02));
+    g.addColorStop(0.68, rgba(tint, 1, 0.80));
+    g.addColorStop(0.88, rgba(tint, 1, 0.52));
+    g.addColorStop(0.98, rgba(tint, 1, 0.30));
+    g.addColorStop(1.00, rgba(tint, 1, 0.22));
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+
+    // 左上高光
+    const sheen = ctx.createRadialGradient(
+      cx - rad * 0.30, cy - rad * 0.34, 0,
+      cx - rad * 0.30, cy - rad * 0.34, rad * 1.05
+    );
+    sheen.addColorStop(0, 'rgba(255,247,226,0.09)');
+    sheen.addColorStop(0.5, 'rgba(255,247,226,0.03)');
+    sheen.addColorStop(1, 'rgba(255,247,226,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+
+    // 边缘内阴影，做出球面
+    const edge = ctx.createRadialGradient(cx, cy, rad * 0.74, cx, cy, rad);
+    edge.addColorStop(0.00, 'rgba(0,0,0,0)');
+    edge.addColorStop(0.74, 'rgba(0,0,0,0.12)');
+    edge.addColorStop(0.955, 'rgba(0,0,0,0.44)');
+    edge.addColorStop(1.00, 'rgba(0,0,0,0.18)');
+    ctx.fillStyle = edge;
+    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, TAU); ctx.fill();
+
+    ctx.restore();
+
+    // 金环 + 内白环
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(255,228,178,0.22)';
+    ctx.lineWidth = Math.max(2, rad * 0.022);
+    ctx.beginPath(); ctx.arc(cx, cy, rad * 0.991, 0, TAU); ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255,242,208,0.90)';
+    ctx.lineWidth = Math.max(1.8, rad * 0.0085);
+    ctx.beginPath(); ctx.arc(cx, cy, rad * 0.993, 0, TAU); ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255,250,235,0.22)';
+    ctx.lineWidth = Math.max(1, rad * 0.0026);
+    ctx.beginPath(); ctx.arc(cx, cy, rad * 0.958, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  // ───────────────────────────── 主视图
+  function drawDial(ctx, CX, CY, S) {
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.globalCompositeOperation = 'lighter';
+
+    const r1 = S * 0.4075;
+    const r2 = S * 0.4225;
+    const r3 = S * 0.4325;
+
+    ctx.strokeStyle = 'rgba(206,182,138,0.085)';
+    ctx.lineWidth = Math.max(0.6, S * 0.0006);
+    ctx.beginPath(); ctx.arc(0, 0, r1, 0, TAU); ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(206,182,138,0.055)';
+    ctx.beginPath(); ctx.arc(0, 0, r2, 0, TAU); ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(206,182,138,0.075)';
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * TAU;
+      const long = i % 4 === 0;
+      const inner = long ? r1 - S * 0.008 : r2;
+      ctx.lineWidth = Math.max(0.5, S * (long ? 0.0011 : 0.0007));
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+      ctx.lineTo(Math.cos(a) * r3, Math.sin(a) * r3);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(206,182,138,0.05)';
+    ctx.lineWidth = Math.max(0.6, S * 0.0008);
+    for (let i = 0; i < 12; i++) {
+      const a0 = (i / 12) * TAU + 0.06;
+      ctx.beginPath(); ctx.arc(0, 0, r3 + S * 0.006, a0, a0 + 0.14); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function buildMain(canvas, S, zoom, software = false) {
+    canvas.width = canvas.height = S;
+    const ctx = canvas.getContext('2d', { willReadFrequently: software });
+    const CX = S * 0.500;
+    const CY = S * 0.478;
+    const RING = S * 0.332;
+    const RD = S * 0.107;
+    const RC = S * 0.177;
+
+    paintSpace(ctx, S, CX, CY, 0x5eed1206, false);
+    drawDial(ctx, CX, CY, S);
+
+    const discs = PLANETS.map((p, i) => {
+      const angle = -Math.PI / 2 + TAU * i / PLANETS.length;
+      const x = CX + Math.cos(angle) * RING;
+      const y = CY + Math.sin(angle) * RING;
+      return { x, y, r: RD, fan: makeOrbitCanvas(RD, software), ...makeMainOrbit(p, RD) };
+    });
+    const composite = makeComposite(CX, CY, RC, zoom, software);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(198,176,136,0.16)';
+    ctx.lineWidth = Math.max(0.6, S * 0.0010);
+
+    ctx.beginPath();
+    discs.forEach(({ x, y }, i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath(); ctx.stroke();
+
+    for (const { x, y } of discs) {
+      ctx.beginPath(); ctx.moveTo(CX, CY); ctx.lineTo(x, y); ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(198,176,136,0.06)';
+    ctx.beginPath(); ctx.arc(CX, CY, RING, 0, TAU); ctx.stroke();
+    ctx.restore();
+
+    drawDisc(ctx, [23, 32, 49], CX, CY, RC);
+    drawMainLabel(ctx, S, '轨迹合成', CX, CY + RC + S * 0.025);
+
+    for (const { p, x, y, r, size, g } of discs) {
+      drawDisc(ctx, p.tint, x, y, r);
+      drawOrbitGuides(ctx, size, p, { ...g, cx: x, cy: y });
+      drawMainLabel(ctx, S, `${p.name} · ${p.years}年`, x, y + r + S * 0.024);
+    }
+
+    const vg = ctx.createRadialGradient(CX, CY, S * 0.32, CX, CY, S * 0.75);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(0.72, 'rgba(0,0,0,0.30)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.86)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, S, S);
+
+    text(ctx, '点击花环 · 查看绘制过程', S * 0.045, S * 0.962, {
+      size: S * 0.0115, spacing: S * 0.0012, color: 'rgba(214,198,164,0.34)', align: 'left',
+    });
+    return { discs, composite };
+  }
+
+  function drawMainLabel(ctx, S, label, x, y) {
+    text(ctx, label, x, y, {
+      size: S * 0.018, spacing: S * 0.0018,
+      color: 'rgba(247,239,220,0.97)', shadow: S * 0.010,
+      strokeColor: 'rgba(4,6,11,0.55)', strokeWidth: S * 0.0026,
+    });
+  }
+
+  function makeOrbitCanvas(radius, software) {
+    const fan = document.createElement('canvas');
+    fan.width = fan.height = Math.ceil(radius * 2);
+    if (software) fan.getContext('2d', { willReadFrequently: true });
+    return fan;
+  }
+
+  function makeMainOrbit(p, r, rangeAU, fill) {
+    const size = r / ORBIT_DIAL_RADIUS;
+    return { p, size, g: detailGeom(size, p, r, r, rangeAU, fill), drawn: 0, t: 0, rate: chordRate(p) };
+  }
+
+  function makeComposite(x, y, r, zoom, software) {
+    return {
+      x, y, r, zoom, fan: makeOrbitCanvas(r, software),
+      orbits: PLANETS.map(p => makeMainOrbit(p, r, MAX_ORBIT_AU, 0.86 * zoom)),
+    };
+  }
+
+  function advanceMainOrbit(orbit, fan, earthTurns, color) {
+    const { p, size, g, rate, drawn } = orbit;
+    orbit.t = earthTurns >= p.earthOrbits ? p.years : earthTurns * p.TEanim;
+    const want = chordCount(p, orbit.t, rate);
+    addChords(fan, size, p, g, rate, drawn, want, color);
+    orbit.drawn = want;
+  }
+
+  function drawMainOrbits(ctx, { discs, composite }, earthTurns) {
+    for (const disc of discs) {
+      const { p, x, y, r, size, g, fan } = disc;
+      advanceMainOrbit(disc, fan, earthTurns);
+
+      ctx.save();
+      ctx.translate(x - r, y - r);
+      drawOrbitFrame(ctx, size, p, g, disc, false);
+      ctx.restore();
+    }
+    drawCompositeFrame(ctx, composite, earthTurns);
+  }
+
+  function drawCompositeFrame(ctx, { x, y, r, fan, orbits }, earthTurns) {
+    for (const orbit of orbits) advanceMainOrbit(orbit, fan, earthTurns, orbit.p.line);
+
+    const { size, g: { rE } } = orbits[0];
+    ctx.save();
+    ctx.translate(x - r, y - r);
+    ctx.beginPath(); ctx.arc(r, r, r * 0.982, 0, TAU); ctx.clip();
+    drawOrbitFan(ctx, fan, r, r, r);
+    for (const { p, g } of orbits) {
+      const inner = p.a < EARTH_ORBIT_AU;
+      drawOrbitGuide(ctx, size, r, r, g.rP, rgba(p.line, inner ? 0.85 : 0.35), false, inner ? 2 : 1);
+    }
+    drawOrbitGuide(ctx, size, r, r, rE, 'rgba(247,234,201,0.90)', true, 2);
+    drawSun(ctx, r, r, rE * 0.20);
+
+    let earth;
+    let earthAlpha = 0;
+    for (const { p, g, t } of orbits) {
+      const alpha = orbitFade(p, t);
+      if (alpha <= 0.004) continue;
+      const chord = chordGeom(p, g, t);
+      earth = { x: chord.ax, y: chord.ay };
+      earthAlpha = Math.max(earthAlpha, alpha);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = rgba(p.line, 0.68);
+      ctx.lineWidth = Math.max(0.6, size * 0.001);
+      ctx.beginPath(); ctx.moveTo(chord.ax, chord.ay); ctx.lineTo(chord.bx, chord.by); ctx.stroke();
+      drawPlanetBody(ctx, p, chord.bx, chord.by, Math.min(size * 0.007, g.rP * 0.24));
+      ctx.restore();
+    }
+    if (earth) {
+      ctx.globalAlpha = earthAlpha;
+      drawEarth(ctx, earth.x, earth.y, rE * 0.23);
+    }
+    ctx.restore();
+  }
+
+  // ───────────────────────────── 细节视图
+  const BODY_COLORS = {
+    辰星: ['#c8c2b6', '#8b857a', '#efe9dc'],
+    太白: ['#f3dca8', '#b98f4f', '#fff3d2'],
+    荧惑: ['#e08a63', '#8f3d28', '#ffc9a6'],
+    岁星: ['#e8d0a0', '#a97c46', '#fff0cc'],
+    镇星: ['#e6d3a4', '#a98b52', '#fff2ce'],
+    天王: ['#a8ece4', '#3f8f92', '#dcfffa'],
+    海王: ['#a8aef0', '#3a3f92', '#e2e4ff'],
+  };
+
+  function detailGeom(S, p, cx = S * 0.548, cy = S * 0.552, rangeAU = Math.max(EARTH_ORBIT_AU, p.a), fill = 0.70) {
+    const DR = S * ORBIT_DIAL_RADIUS;
+    const pixelsPerAU = DR * fill / rangeAU;
+    const rP = p.a * pixelsPerAU;
+    const rE = EARTH_ORBIT_AU * pixelsPerAU;
+    return { DR, cx, cy, rP, rE };
+  }
+
+  function apPos(p, t) {
+    return { ae: TAU * t / p.TEanim + 0.75, ap: TAU * t / p.Tanim - 0.55 };
+  }
+
+  function chordGeom(p, g, t) {
+    const a = apPos(p, t);
+    const ax = g.cx + Math.cos(a.ae) * g.rE;
+    const ay = g.cy + Math.sin(a.ae) * g.rE;
+    const bx = g.cx + Math.cos(a.ap) * g.rP;
+    const by = g.cy + Math.sin(a.ap) * g.rP;
+    return { ax, ay, bx, by };
+  }
+
+  function drawOrbitGuides(ctx, S, p, { cx, cy, rE, rP }) {
+    drawOrbitGuide(ctx, S, cx, cy, rE, 'rgba(214,196,160,0.10)', true);
+    drawOrbitGuide(ctx, S, cx, cy, rP, rgba(p.line, 0.13));
+  }
+
+  function drawOrbitGuide(ctx, S, cx, cy, radius, color, dashed = false, weight = 1) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(0.6, S * 0.0007) * weight;
+    if (dashed) ctx.setLineDash([S * 0.004, S * 0.010]);
+    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  function buildDetailBg(S, p) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const ctx = cv.getContext('2d');
+    const g = detailGeom(S, p);
+    const { cx, cy, DR } = g;
+
+    paintSpace(ctx, S, cx, cy, 0x1a2b3c, true);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const warm = ctx.createRadialGradient(cx, cy, 0, cx, cy, DR * 1.5);
+    warm.addColorStop(0, 'rgba(255,206,130,0.10)');
+    warm.addColorStop(0.5, 'rgba(255,180,90,0.03)');
+    warm.addColorStop(1, 'rgba(255,170,80,0)');
+    ctx.fillStyle = warm;
+    ctx.beginPath(); ctx.arc(cx, cy, DR * 1.5, 0, TAU); ctx.fill();
+    ctx.restore();
+
+    // 外盘
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = 'rgba(214,190,146,0.30)';
+    ctx.lineWidth = Math.max(0.8, S * 0.0011);
+    ctx.beginPath(); ctx.arc(0, 0, DR, 0, TAU); ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(214,190,146,0.16)';
+    ctx.beginPath(); ctx.arc(0, 0, DR * 0.952, 0, TAU); ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(214,190,146,0.09)';
+    ctx.beginPath(); ctx.arc(0, 0, DR * 1.028, 0, TAU); ctx.stroke();
+
+    for (let i = 0; i < 12; i++) {
+      const a0 = (-90 + i * 30) * D2R;
+      ctx.strokeStyle = 'rgba(214,190,146,0.22)';
+      ctx.lineWidth = Math.max(0.6, S * 0.0009);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a0) * DR * 0.86, Math.sin(a0) * DR * 0.86);
+      ctx.lineTo(Math.cos(a0) * DR, Math.sin(a0) * DR);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(214,190,146,0.10)';
+      ctx.beginPath();
+      ctx.arc(0, 0, DR * 0.912, a0, a0 + 30 * D2R);
+      ctx.stroke();
+    }
+
+    for (let i = 0; i < 12; i++) {
+      const a = (-90 + 15 + i * 30) * D2R;
+      text(ctx, ZODIAC[i], Math.cos(a) * DR * 0.935, Math.sin(a) * DR * 0.935, {
+        size: S * 0.0138, spacing: S * 0.0016, color: 'rgba(206,182,138,0.62)',
+      });
+    }
+    ctx.restore();
+
+    drawOrbitGuides(ctx, S, p, g);
+
+    // 标题
+    const ty = S * 0.072;
+    const tw = text(ctx, `地球 × ${p.west} · ${p.name}`, S * 0.545, ty, {
+      size: S * 0.0225, spacing: S * 0.0022, color: 'rgba(240,230,206,0.96)', shadow: S * 0.01,
+    });
+    for (const dir of [-1, 1]) {
+      const x0 = S * 0.545 + dir * (tw / 2 + S * 0.026);
+      const len = S * 0.058;
+      const grad = ctx.createLinearGradient(x0, 0, x0 + dir * len, 0);
+      grad.addColorStop(dir > 0 ? 0 : 1, 'rgba(214,190,146,0.55)');
+      grad.addColorStop(dir > 0 ? 1 : 0, 'rgba(214,190,146,0)');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = Math.max(0.8, S * 0.001);
+      ctx.beginPath(); ctx.moveTo(x0, ty); ctx.lineTo(x0 + dir * len, ty); ctx.stroke();
+    }
+
+    // 左侧说明
+    const lx = S * 0.048;
+    ctx.save();
+    ctx.font = `300 ${S * 0.072}px ${SERIF}`;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(243,229,196,0.95)';
+    ctx.shadowColor = 'rgba(255,210,130,0.25)';
+    ctx.shadowBlur = S * 0.012;
+    const numStr = String(p.years);
+    ctx.fillText(numStr, lx, S * 0.262);
+    const nw = ctx.measureText(numStr).width;
+    ctx.restore();
+
+    ctx.save();
+    ctx.font = `500 ${S * 0.030}px ${SERIF}`;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(243,229,196,0.9)';
+    ctx.fillText('年', lx + nw + S * 0.008, S * 0.262);
+    ctx.restore();
+
+    text(ctx, p.tag, lx, S * 0.312, {
+      size: S * 0.0155, spacing: S * 0.0012, color: 'rgba(196,178,142,0.72)', align: 'left',
+    });
+
+    return cv;
+  }
+
+  function ensureFan(S) {
+    if (!state.fan || state.fan.width !== S) {
+      state.fan = document.createElement('canvas');
+      state.fan.width = state.fan.height = S;
+      state.drawn = 0;
+    }
+    return state.fan;
+  }
+
+  function chordRate(p) {
+    return clamp(Math.round(2400 / p.years), 20, 120);
+  }
+
+  function chordCount(p, t, rate) {
+    return Math.min(Math.floor(p.years * rate) + 1, Math.floor(t * rate));
+  }
+
+  function addChords(target, S, p, g, rate, from, to, color) {
+    if (from >= to) return;
+    const o = target.getContext('2d');
+    o.save();
+    o.globalCompositeOperation = 'lighter';
+    o.lineCap = 'round';
+    const glow = color && rgba(color, 0.006);
+    const line = color && rgba(color, p.a < EARTH_ORBIT_AU ? 0.044 : 0.024);
+
+    for (let i = from; i < to; i++) {
+      const t = i / rate;
+      const c = chordGeom(p, g, t);
+      const hue = chordHue(t, p);
+      o.beginPath(); o.moveTo(c.ax, c.ay); o.lineTo(c.bx, c.by);
+
+      o.strokeStyle = glow || `hsla(${hue + 8},72%,56%,0.026)`;
+      o.lineWidth = Math.max(1.5, S * 0.0032);
+      o.stroke();
+
+      o.strokeStyle = line || `hsla(${hue},70%,62%,0.10)`;
+      o.lineWidth = Math.max(0.7, S * 0.0011);
+      o.stroke();
+    }
+    o.restore();
+  }
+
+  // 每个会合周期走一遍 金 → 青
+  function chordHue(tc, p) {
+    const u = ((tc / (p.synAnim || p.synodic)) % 1 + 1) % 1;
+    return 38 + u * 130;
+  }
+
+  function drawPlanetBody(ctx, p, x, y, r) {
+    const col = BODY_COLORS[p.name];
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const gl = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 4.5);
+    gl.addColorStop(0, 'rgba(255,240,205,0.22)');
+    gl.addColorStop(1, 'rgba(255,220,160,0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.arc(x, y, r * 4.5, 0, TAU); ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.05);
+    g.addColorStop(0, col[2]);
+    g.addColorStop(0.45, col[0]);
+    g.addColorStop(1, col[1]);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255,248,225,0.35)';
+    ctx.lineWidth = Math.max(0.6, r * 0.12);
+    ctx.beginPath(); ctx.arc(x, y, r * 0.97, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawEarth(ctx, x, y, r) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const gl = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 5);
+    gl.addColorStop(0, 'rgba(140,215,255,0.30)');
+    gl.addColorStop(1, 'rgba(90,170,255,0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.arc(x, y, r * 5, 0, TAU); ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.05);
+    g.addColorStop(0, '#dff6ff');
+    g.addColorStop(0.30, '#63b9e8');
+    g.addColorStop(0.62, '#2f7fb8');
+    g.addColorStop(1, '#123a5c');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.clip();
+    ctx.fillStyle = 'rgba(120,190,130,0.55)';
+    ctx.beginPath();
+    ctx.ellipse(x - r * 0.25, y - r * 0.1, r * 0.42, r * 0.28, -0.5, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x + r * 0.35, y + r * 0.3, r * 0.3, r * 0.2, 0.4, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(190,235,255,0.55)';
+    ctx.lineWidth = Math.max(0.6, r * 0.14);
+    ctx.beginPath(); ctx.arc(x, y, r * 0.95, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawOrbitFan(ctx, fan, cx, cy, radius) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(fan, 0, 0);
+    ctx.restore();
+
+    // 连线在中心汇聚处压一压，避免过曝。
+    const dim = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 0.58);
+    dim.addColorStop(0.00, 'rgba(3,5,9,0.60)');
+    dim.addColorStop(0.35, 'rgba(3,5,9,0.26)');
+    dim.addColorStop(1.00, 'rgba(3,5,9,0)');
+    ctx.fillStyle = dim;
+    ctx.beginPath(); ctx.arc(cx, cy, radius * 0.58, 0, TAU); ctx.fill();
+  }
+
+  function orbitFade(p, t) {
+    return clamp((p.years - t) / (p.years * 0.03), 0, 1);
+  }
+
+  function drawOrbitFrame(ctx, S, p, g, o, showBodyLabels = true) {
+    const { cx, cy, DR, rP, rE } = g;
+    const t = o.t;
+    const a = apPos(p, t);
+    const ex = cx + Math.cos(a.ae) * rE;
+    const ey = cy + Math.sin(a.ae) * rE;
+    const px = cx + Math.cos(a.ap) * rP;
+    const py = cy + Math.sin(a.ap) * rP;
+
+    // 黄道分格高亮：行星此刻的视方向
+    const dphi = Math.atan2(py - ey, px - ex);
+    const idx = ((Math.round((dphi / D2R + 90 - 15) / 30) % 12) + 12) % 12;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.globalCompositeOperation = 'lighter';
+    const a0 = (-90 + idx * 30) * D2R;
+    ctx.fillStyle = 'rgba(238,214,160,0.055)';
+    ctx.beginPath();
+    ctx.arc(0, 0, DR, a0, a0 + 30 * D2R);
+    ctx.arc(0, 0, DR * 0.955, a0 + 30 * D2R, a0, true);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(244,224,176,0.30)';
+    ctx.lineWidth = Math.max(1, S * 0.0016);
+    ctx.beginPath(); ctx.arc(0, 0, DR, a0, a0 + 30 * D2R); ctx.stroke();
+    ctx.restore();
+
+    if (o.fan) drawOrbitFan(ctx, o.fan, cx, cy, DR);
+
+    // 尾段淡出：结束后不再强调“最新几根”，只留匀净的图案
+    const tailAlpha = orbitFade(p, t);
+
+    // 最新几根：亮一些
+    const from = Math.max(0, o.drawn - 14);
+    if (tailAlpha > 0.01) {
+      for (let i = from; i < o.drawn; i++) {
+        const c = chordGeom(p, g, i / o.rate);
+        const hue = chordHue(i / o.rate, p);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = `hsla(${hue},85%,78%,${(0.34 * tailAlpha).toFixed(3)})`;
+        ctx.lineWidth = Math.max(0.8, S * 0.0013);
+        ctx.beginPath(); ctx.moveTo(c.ax, c.ay); ctx.lineTo(c.bx, c.by); ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    drawSun(ctx, cx, cy, Math.min(S * 0.024, rE * 0.36, rP * 0.36));
+
+    // 星球：播放结束后默认淡出，只留下完整图案（可在底部切换为保留）
+    const bodyAlpha = o.keepBodies ? 1 : tailAlpha;
+
+    if (bodyAlpha > 0.004) {
+      const rE0 = Math.min(S * 0.0115, rE * 0.27);
+      const rP0 = Math.min(S * 0.0155, rP * 0.27);
+      ctx.save();
+      ctx.globalAlpha = bodyAlpha;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(255,232,180,0.30)';
+      ctx.lineWidth = Math.max(0.8, S * 0.0011);
+      ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(px, py); ctx.stroke();
+      ctx.restore();
+
+      drawEarth(ctx, ex, ey, rE0);
+      drawPlanetBody(ctx, p, px, py, rP0);
+
+      if (showBodyLabels) {
+        text(ctx, '地球', ex, ey - Math.max(rE0 * 4.2, S * 0.023), {
+          size: S * 0.0135, spacing: S * 0.001, color: 'rgba(232,240,250,0.92)',
+          shadow: S * 0.014, strokeColor: 'rgba(2,4,8,0.62)', strokeWidth: S * 0.0032,
+        });
+        text(ctx, p.west, px, py + rP0 * 4.0, {
+          size: S * 0.0135, spacing: S * 0.001, color: 'rgba(240,228,198,0.92)',
+          shadow: S * 0.014, strokeColor: 'rgba(2,4,8,0.62)', strokeWidth: S * 0.0032,
+        });
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawDetail(ctx, S, p, o) {
+    const g = detailGeom(S, p);
+    const { cx, cy, DR } = g;
+    const bg = o.bg || (o.bg = buildDetailBg(S, p));
+
+    ctx.clearRect(0, 0, S, S);
+    ctx.drawImage(bg, 0, 0);
+    drawOrbitFrame(ctx, S, p, g, o);
+
+    // ── HUD
+    const t = o.t;
+    const statY = S * 0.132;
+    const yrs = t < 1 ? t.toFixed(2) : t.toFixed(1);
+    const items = [
+      ['经过年数', yrs, '年'],
+      ['连线数', String(o.drawn), ''],
+      ['角数', String(Math.round(t / (p.synAnim || p.synodic))), ''],
+    ];
+    const gapItems = S * 0.055;
+    const widths = [];
+    let totalW = 0;
+    for (const [label, val, unit] of items) {
+      ctx.save();
+      ctx.font = `400 ${S * 0.0135}px ${SERIF}`;
+      const w1 = ctx.measureText(label).width + S * 0.008;
+      ctx.font = `300 ${S * 0.0215}px ${SERIF}`;
+      const w2 = ctx.measureText(val).width;
+      ctx.font = `400 ${S * 0.0135}px ${SERIF}`;
+      const w3 = unit ? ctx.measureText(unit).width + S * 0.005 : 0;
+      ctx.restore();
+      widths.push([w1, w2, w3]);
+      totalW += w1 + w2 + w3;
+    }
+    totalW += gapItems * 2;
+
+    let sx = S * 0.545 - totalW / 2;
+    items.forEach(([label, val, unit], i) => {
+      const [w1, w2, w3] = widths[i];
+      text(ctx, label, sx, statY, {
+        size: S * 0.0135, spacing: S * 0.0008, color: 'rgba(190,174,142,0.72)', align: 'left',
+      });
+      text(ctx, val, sx + w1, statY, {
+        size: S * 0.0215, spacing: S * 0.0006, color: 'rgba(246,232,198,0.96)', align: 'left',
+      });
+      if (unit) {
+        text(ctx, unit, sx + w1 + w2 + S * 0.004, statY, {
+          size: S * 0.0135, color: 'rgba(206,188,152,0.8)', align: 'left',
+        });
+      }
+      sx += w1 + w2 + w3 + gapItems;
+    });
+
+    // 进度弧
+    const prog = clamp(t / p.years, 0, 1);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = 'rgba(246,224,170,0.55)';
+    ctx.lineWidth = Math.max(1, S * 0.0018);
+    ctx.beginPath();
+    ctx.arc(0, 0, DR * 1.028, -Math.PI / 2, -Math.PI / 2 + prog * TAU);
+    ctx.stroke();
+    ctx.restore();
+
+    if (o.recording) return;
+
+    // 返回
+    const backX = S * 0.056, backY = S * 0.062, bs = S * 0.022;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(232,220,194,0.78)';
+    ctx.lineWidth = Math.max(1.2, S * 0.0022);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(backX + bs * 0.35, backY - bs * 0.5);
+    ctx.lineTo(backX - bs * 0.35, backY);
+    ctx.lineTo(backX + bs * 0.35, backY + bs * 0.5);
+    ctx.stroke();
+    ctx.restore();
+
+    // 播放 / 重播
+    const bx = S * 0.936, by = S * 0.062, br = S * 0.021;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, TAU);
+    ctx.fillStyle = 'rgba(12,16,24,0.55)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(232,214,170,0.42)';
+    ctx.lineWidth = Math.max(0.8, S * 0.0011);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(240,228,196,0.9)';
+    if (o.playing && t < p.years) {
+      ctx.fillRect(bx - br * 0.30, by - br * 0.34, br * 0.20, br * 0.68);
+      ctx.fillRect(bx + br * 0.10, by - br * 0.34, br * 0.20, br * 0.68);
+    } else if (t >= p.years) {
+      ctx.strokeStyle = 'rgba(240,228,196,0.9)';
+      ctx.lineWidth = Math.max(1.4, br * 0.13);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(bx, by, br * 0.42, -0.9, 4.4);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(bx + br * 0.34, by - br * 0.58);
+      ctx.lineTo(bx + br * 0.52, by - br * 0.30);
+      ctx.lineTo(bx + br * 0.20, by - br * 0.24);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(bx - br * 0.22, by - br * 0.38);
+      ctx.lineTo(bx + br * 0.40, by);
+      ctx.lineTo(bx - br * 0.22, by + br * 0.38);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ───────────────────────────── 状态
+  const state = {
+    view: 'main',
+    p: null,
+    t: 0,
+    playing: true,
+    rate: 120,
+    drawn: 0,
+    fan: null,
+    bg: null,
+    S: 2400,
+    dirty: true,
+    hover: null,
+    speed: 1,
+    keepBodies: false,
+    recording: false,
+    recStart: 0,
+    stopRecording: null,
+  };
+
+  function openDetail(p, S) {
+    state.view = 'detail';
+    state.p = p;
+    state.t = 0;
+    state.playing = true;
+    state.drawn = 0;
+    state.fan = null;
+    state.bg = null;
+    state.S = S;
+    state.rate = chordRate(p);
+    state.dirty = true;
+    showDetailBar();
+  }
+
+  // ── 详情页控件：结束后是否保留星球 / 播放速度
+  const detailbarEl = document.getElementById('detailbar');
+  const zoomBar = document.getElementById('composite-zoom');
+  const zoomSelect = document.getElementById('zoom');
+  const bodiesBtn = document.getElementById('bodies');
+  const bodiesLabel = document.getElementById('bodies-label');
+  const spdValEl = document.getElementById('spd-val');
+  const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+
+  function updateDetailBar() {
+    bodiesBtn.classList.toggle('on', state.keepBodies);
+    bodiesLabel.textContent = state.keepBodies ? '完成后显示星球' : '完成后隐藏星球';
+    spdValEl.textContent = `${state.speed}×`;
+  }
+  function showDetailBar() {
+    zoomBar.hidden = true;
+    detailbarEl.classList.add('show');
+    updateDetailBar();
+  }
+  function hideDetailBar() {
+    detailbarEl.classList.remove('show');
+    zoomBar.hidden = false;
+  }
+
+  bodiesBtn.addEventListener('click', () => {
+    if (state.recording) return;
+    state.keepBodies = !state.keepBodies;
+    updateDetailBar();
+    state.dirty = true;
+    toast(state.keepBodies ? '播放结束后保留星球' : '播放结束后隐藏星球');
+  });
+
+  function nudgeSpeed(dir) {
+    if (state.recording) return;
+    let i = SPEEDS.indexOf(state.speed);
+    if (i < 0) i = SPEEDS.findIndex((s) => s >= state.speed);
+    i = clamp((i < 0 ? SPEEDS.length - 1 : i) + dir, 0, SPEEDS.length - 1);
+    state.speed = SPEEDS[i];
+    updateDetailBar();
+  }
+  document.getElementById('spd-down').addEventListener('click', () => nudgeSpeed(-1));
+  document.getElementById('spd-up').addEventListener('click', () => nudgeSpeed(1));
+
+  function resetDetail() {
+    state.t = 0;
+    state.drawn = 0;
+    state.playing = true;
+    state.fan = null;
+    state.dirty = true;
+  }
+
+  const canvas = document.getElementById('c');
+  const S = 2400;
+  canvas.width = canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  state.S = S;
+
+  const cache = document.createElement('canvas');
+  const mainView = buildMain(cache, S, Number(zoomSelect.value));
+  let mainStart = null;
+  let mainEarthTurns = 0;
+
+  zoomSelect.addEventListener('change', () => {
+    if (state.recording) return;
+    const { x, y, r } = mainView.composite;
+    mainView.composite = makeComposite(x, y, r, Number(zoomSelect.value));
+    drawScreen();
+  });
+
+  function drawMainFrame(target, background, view, earthTurns) {
+    target.clearRect(0, 0, background.width, background.height);
+    target.drawImage(background, 0, 0);
+    drawMainOrbits(target, view, earthTurns);
+  }
+
+  function drawScreen() {
+    if (state.view === 'main') {
+      drawMainFrame(ctx, cache, mainView, mainEarthTurns);
+      if (state.hover) {
+        const h = state.hover;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(255,240,205,0.35)';
+        ctx.lineWidth = Math.max(1, S * 0.0016);
+        ctx.beginPath(); ctx.arc(h.x, h.y, h.r + S * 0.004, 0, TAU); ctx.stroke();
+        ctx.restore();
+      }
+    } else {
+      drawDetail(ctx, S, state.p, state);
+    }
+  }
+
+  let lastTs = 0;
+  function loop(ts) {
+    requestAnimationFrame(loop);
+    const dt = lastTs ? Math.min(0.06, (ts - lastTs) / 1000) : 0;
+    lastTs = ts;
+
+    if (mainEarthTurns < MAIN_TOTAL_EARTH_TURNS) {
+      mainStart ??= ts;
+      mainEarthTurns = Math.min(MAIN_TOTAL_EARTH_TURNS,
+                               (ts - mainStart) / (MAIN_EARTH_PERIOD_SECONDS * 1000));
+      if (state.view === 'main' && !state.recording) drawScreen();
+    }
+    if (state.recording) {
+      const s = recordingSeconds();
+      if (s !== state.recSec) { state.recSec = s; updateRecButton(); }
+      return;
+    }
+    if (state.view !== 'detail') return;
+
+    if (state.playing && state.t < state.p.years) {
+      const dur = PLAYBACK_SECONDS / (state.speed || 1);
+      state.t = Math.min(state.p.years, state.t + dt * state.p.years / dur);
+      state.dirty = true;
+    }
+
+    const want = chordCount(state.p, state.t, state.rate);
+    if (want > state.drawn) {
+      const g = detailGeom(S, state.p);
+      const fan = ensureFan(S);
+      addChords(fan, S, state.p, g, state.rate, state.drawn, want);
+      state.drawn = want;
+      state.dirty = true;
+    }
+
+    if (state.dirty) { drawScreen(); state.dirty = false; }
+  }
+  requestAnimationFrame(loop);
+
+  function hitAt(x, y) {
+    if (state.view !== 'main') return null;
+    for (const h of mainView.discs) {
+      if (Math.hypot(x - h.x, y - h.y) < h.r) return h;
+    }
+    return null;
+  }
+
+  function toCanvas(e) {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) / r.width * S,
+      y: (e.clientY - r.top) / r.height * S,
+    };
+  }
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (state.view !== 'main' || state.recording) { canvas.style.cursor = 'default'; return; }
+    const { x, y } = toCanvas(e);
+    const h = hitAt(x, y);
+    canvas.style.cursor = h ? 'pointer' : 'default';
+    const changed = (h ? h.p : null) !== (state.hover ? state.hover.p : null);
+    state.hover = h;
+    if (changed) drawScreen();
+  });
+
+  canvas.addEventListener('click', (e) => {
+    if (state.recording) return;
+    const { x, y } = toCanvas(e);
+    if (state.view === 'main') {
+      const h = hitAt(x, y);
+      if (h) {
+        state.hover = null;
+        openDetail(h.p, S);
+        state.dirty = true;
+      }
+      return;
+    }
+
+    const back = { x: S * 0.056, y: S * 0.062, r: S * 0.030 };
+    if (Math.hypot(x - back.x, y - back.y) < back.r) {
+      state.view = 'main';
+      state.bg = null;
+      state.fan = null;
+      state.dirty = true;
+      hideDetailBar();
+      drawScreen();
+      return;
+    }
+
+    const play = { x: S * 0.936, y: S * 0.062, r: S * 0.030 };
+    if (Math.hypot(x - play.x, y - play.y) < play.r) {
+      if (state.t >= state.p.years) resetDetail();
+      else state.playing = !state.playing;
+      state.dirty = true;
+      return;
+    }
+
+    if (state.t >= state.p.years) resetDetail();
+    else state.playing = !state.playing;
+    state.dirty = true;
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (state.recording) return;
+    if (e.key === 'Escape' && state.view === 'detail') {
+      state.view = 'main';
+      state.bg = null;
+      state.fan = null;
+      state.dirty = true;
+      hideDetailBar();
+      drawScreen();
+    }
+    if (e.code === 'Space' && state.view === 'detail') {
+      e.preventDefault();
+      if (state.t >= state.p.years) resetDetail();
+      else state.playing = !state.playing;
+      state.dirty = true;
+    }
+  });
+
+  // ───────────────────────────── 录制 MP4
+  let toastEl = document.getElementById('toast');
+  let toastTimer = 0;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
+  }
+
+  const REC_TYPES = [
+    'video/mp4;codecs=avc1.42E01E',
+    'video/mp4;codecs=avc1',
+    'video/mp4',
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm',
+  ];
+  const REC_FPS = 30;
+  const REC_HOLD_SECONDS = 1.2;
+  const REC_BITRATE = 16000000;
+  const MAIN_RECORD_SIZE = 1440;
+
+  function pickRecMime() {
+    if (!window.MediaRecorder) return '';
+    for (const t of REC_TYPES) {
+      if (MediaRecorder.isTypeSupported(t)) return t;
+    }
+    return '';
+  }
+
+  function waitDelay(ms) {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+
+  async function renderRecordingFrames(duration, drawFrame, stopped, capture, interval = 1000 / REC_FPS) {
+    const count = Math.round((duration + REC_HOLD_SECONDS) * REC_FPS);
+    const start = performance.now();
+    for (let i = 0; i < count && !stopped(); i++) {
+      if (i > 0) {
+        await waitDelay(Math.max(0, start + i * interval - performance.now()));
+        if (stopped()) break;
+      }
+      const seconds = i / REC_FPS;
+      drawFrame(Math.min(1, seconds / duration), seconds);
+      await capture(i);
+    }
+  }
+
+  function createRecordingSource(fromMain) {
+    if (fromMain) {
+      const background = document.createElement('canvas');
+      const view = buildMain(background, MAIN_RECORD_SIZE, mainView.composite.zoom, true);
+      const surface = document.createElement('canvas');
+      surface.width = surface.height = MAIN_RECORD_SIZE;
+      const capture = surface.getContext('2d', { alpha: false, willReadFrequently: true });
+      let previewTime = -Infinity;
+      return {
+        surface,
+        drawFrame(progress, seconds = 0) {
+          state.recVideoTime = seconds;
+          drawMainFrame(capture, background, view, progress * MAIN_TOTAL_EARTH_TURNS);
+          const now = performance.now();
+          if (now - previewTime >= 50) {
+            ctx.drawImage(surface, 0, 0, S, S);
+            previewTime = now;
+          }
+        },
+      };
+    }
+
+    resetDetail();
+    state.playing = false;
+    return { surface: canvas, drawFrame: (progress) => stepTo(progress * state.p.years) };
+  }
+
+  // 推进到某个时刻（只前进），并重绘
+  function stepTo(t) {
+    state.t = clamp(t, 0, state.p.years);
+    const g = detailGeom(S, state.p);
+    const fan = ensureFan(S);
+    const want = chordCount(state.p, state.t, state.rate);
+    addChords(fan, S, state.p, g, state.rate, state.drawn, want);
+    state.drawn = Math.max(state.drawn, want);
+    drawScreen();
+    state.dirty = false;
+  }
+
+  function updateRecButton() {
+    const b = document.getElementById('rec');
+    if (state.recording) {
+      const s = recordingSeconds();
+      b.classList.add('on');
+      b.innerHTML =
+        `<span class="rec-dot"></span>录制中 ${String(s).padStart(2, '0')}s · 点击结束`;
+    } else {
+      b.classList.remove('on');
+      b.innerHTML = `<span class="rec-dot"></span>录制为 MP4`;
+    }
+  }
+
+  function recordingSeconds() {
+    return Math.max(0, Math.floor(state.recVideoTime ?? (performance.now() - state.recStart) / 1000));
+  }
+
+  // 将按顺序编码的 H.264 样本写入单轨 MP4，所有样本使用同一帧时长。
+  function makeFixedMp4(samples, config, width, height) {
+    const ascii = (str) => Uint8Array.from(str, (c) => c.charCodeAt(0));
+    const u32s = (...values) => {
+      const bytes = new Uint8Array(values.length * 4);
+      const view = new DataView(bytes.buffer);
+      values.forEach((value, i) => view.setUint32(i * 4, value));
+      return bytes;
+    };
+    const box = (type, ...parts) => {
+      const bytes = new Uint8Array(8 + parts.reduce((size, part) => size + part.length, 0));
+      new DataView(bytes.buffer).setUint32(0, bytes.length);
+      bytes.set(ascii(type), 4);
+      let offset = 8;
+      for (const part of parts) {
+        bytes.set(part, offset);
+        offset += part.length;
+      }
+      return bytes;
+    };
+    const full = (type, flags, ...parts) => box(type, u32s(flags), ...parts);
+
+    const ftyp = box('ftyp', ascii('isom'), u32s(512), ascii('isomiso2avc1mp41'));
+    const ticksPerFrame = 1000;
+    const timescale = REC_FPS * ticksPerFrame;
+    const duration = samples.length * ticksPerFrame;
+    const matrix = u32s(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000);
+    const mvhd = full('mvhd', 0, u32s(0, 0, timescale, duration, 0x10000, 0x01000000, 0, 0),
+      matrix, u32s(0, 0, 0, 0, 0, 0, 2));
+    const tkhd = full('tkhd', 7, u32s(0, 0, 1, 0, duration, 0, 0, 0, 0),
+      matrix, u32s(width * 65536, height * 65536));
+    const mdhd = full('mdhd', 0, u32s(0, 0, timescale, duration, 0x55c40000));
+    const hdlr = full('hdlr', 0, u32s(0), ascii('vide'), u32s(0, 0, 0), ascii('VideoHandler\0'));
+    const vmhd = full('vmhd', 1, u32s(0, 0));
+    const dinf = box('dinf', full('dref', 0, u32s(1), full('url ', 1)));
+
+    const entry = new Uint8Array(78);
+    const visual = new DataView(entry.buffer);
+    visual.setUint16(6, 1);                 // 数据引用索引
+    visual.setUint16(24, width);
+    visual.setUint16(26, height);
+    visual.setUint32(28, 0x00480000);       // 水平、垂直分辨率均为 72 dpi
+    visual.setUint32(32, 0x00480000);
+    visual.setUint16(40, 1);                // 每个样本的帧数
+    visual.setUint16(74, 24);               // 色深
+    visual.setInt16(76, -1);
+    const stsd = full('stsd', 0, u32s(1), box('avc1', entry, box('avcC', config)));
+    const stts = full('stts', 0, u32s(1, samples.length, ticksPerFrame));
+    const stsc = full('stsc', 0, u32s(1, 1, samples.length, 1));
+    const sizes = samples.map((sample) => sample.bytes.length);
+    const stsz = full('stsz', 0, u32s(0, samples.length, ...sizes));
+    const sync = samples.flatMap((sample, i) => sample.key ? [i + 1] : []);
+    const stss = full('stss', 0, u32s(sync.length, ...sync));
+    const stco = full('stco', 0, u32s(1, ftyp.length + 8));
+    const stbl = box('stbl', stsd, stts, stsc, stsz, stco, stss);
+    const moov = box('moov', mvhd, box('trak', tkhd, box('mdia', mdhd, hdlr, box('minf', vmhd, dinf, stbl))));
+    const mdat = u32s(8 + sizes.reduce((total, size) => total + size, 0), 0x6d646174);
+    return new Blob([ftyp, mdat, ...samples.map((sample) => sample.bytes), moov], { type: 'video/mp4' });
+  }
+
+  async function encodeFixedRecording(duration, { surface, drawFrame }, stopped) {
+    if (!window.VideoEncoder || !window.VideoFrame) return null;
+    const config = {
+      codec: 'avc1.420033', // H.264 Baseline Level 5.1，无 B 帧
+      width: surface.width,
+      height: surface.height,
+      bitrate: REC_BITRATE,
+      framerate: REC_FPS,
+      avc: { format: 'avc' },
+      latencyMode: 'realtime',
+      hardwareAcceleration: surface === canvas ? 'no-preference' : 'prefer-software',
+    };
+    if (!(await VideoEncoder.isConfigSupported(config)).supported || stopped()) return null;
+
+    let description;
+    let failure;
+    let submitted = 0;
+    const samples = [];
+    const timestamp = (i) => Math.round(i * 1e6 / REC_FPS);
+    const encoder = new VideoEncoder({
+      output(chunk, metadata) {
+        const data = metadata?.decoderConfig?.description;
+        if (data) {
+          description = ArrayBuffer.isView(data)
+            ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+            : new Uint8Array(data);
+        }
+        if (chunk.timestamp !== timestamp(samples.length)) {
+          failure = new Error('Video frames were dropped or reordered');
+          return;
+        }
+        const bytes = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(bytes);
+        samples.push({ bytes, key: chunk.type === 'key' });
+      },
+      error(err) { failure = err; },
+    });
+    try {
+      encoder.configure(config);
+      // 首页可快于实时生成，输出帧仍使用 30 帧/秒的时间戳。
+      const interval = surface === canvas ? 1000 / REC_FPS : 10;
+      await renderRecordingFrames(duration, drawFrame, stopped, async (i) => {
+        const waitingSince = performance.now();
+        while (!failure && !stopped() && (encoder.encodeQueueSize >= 4 || submitted - samples.length >= 8)) {
+          if (performance.now() - waitingSince > 5000) throw new Error('Video encoder stopped producing frames');
+          await waitDelay(5);
+        }
+        if (failure) throw failure;
+        if (stopped()) return;
+        const frame = new VideoFrame(surface, {
+          timestamp: timestamp(i),
+          duration: timestamp(i + 1) - timestamp(i),
+          alpha: 'discard',
+        });
+        try {
+          encoder.encode(frame, { keyFrame: i % (REC_FPS * 2) === 0 });
+          submitted++;
+        } finally {
+          frame.close();
+        }
+      }, interval);
+      await encoder.flush();
+      if (failure) throw failure;
+      if (!submitted && stopped()) return null;
+      if (!description || samples.length !== submitted || !samples[0]?.key) {
+        throw new Error('Incomplete video encoding');
+      }
+      return makeFixedMp4(samples, description, surface.width, surface.height);
+    } finally {
+      if (encoder.state !== 'closed') encoder.close();
+    }
+  }
+
+  // MediaRecorder 写出的 fMP4，moov 里的总时长往往是空的（只写了第一段）。
+  // 录完后按 moof 的实际时长补上 mvhd / tkhd / mdhd，播放器才会显示正确长度。
+  async function fixMp4Duration(blob) {
+    try {
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      const dv = new DataView(buf.buffer);
+      const u32 = (o) => dv.getUint32(o);
+      const u64 = (o) => Number(dv.getBigUint64(o));
+      const typeAt = (o) => String.fromCharCode(buf[o], buf[o + 1], buf[o + 2], buf[o + 3]);
+
+      const boxes = (start, end) => {
+        const out = [];
+        for (let off = start; off + 8 <= end; ) {
+          let size = u32(off);
+          let hdr = 8;
+          if (size === 1) { size = u64(off + 8); hdr = 16; }
+          else if (size === 0) size = end - off;
+          if (size < hdr || off + size > end) break;
+          out.push({ type: typeAt(off + 4), off, hdr, size });
+          off += size;
+        }
+        return out;
+      };
+
+      const top = boxes(0, buf.length);
+      const moov = top.find((b) => b.type === 'moov');
+      const moofs = top.filter((b) => b.type === 'moof');
+      if (!moov || !moofs.length) return blob;
+
+      const moovKids = boxes(moov.off + moov.hdr, moov.off + moov.size);
+      const mvhd = moovKids.find((b) => b.type === 'mvhd');
+      if (!mvhd) return blob;
+
+      let mediaTs = 0;
+      const mdhdList = [];
+      const tkhdList = [];
+      for (const trak of moovKids.filter((b) => b.type === 'trak')) {
+        const tk = boxes(trak.off + trak.hdr, trak.off + trak.size);
+        const tkhd = tk.find((b) => b.type === 'tkhd');
+        if (tkhd) tkhdList.push(tkhd);
+        const mdia = tk.find((b) => b.type === 'mdia');
+        if (!mdia) continue;
+        const mdhd = boxes(mdia.off + mdia.hdr, mdia.off + mdia.size)
+          .find((b) => b.type === 'mdhd');
+        if (mdhd) {
+          mdhdList.push(mdhd);
+          const p = mdhd.off + mdhd.hdr;
+          mediaTs = buf[p] === 1 ? u32(p + 20) : u32(p + 12);
+        }
+      }
+      if (!mediaTs) return blob;
+
+      let totalTicks = 0;
+      for (const moof of moofs) {
+        const trafs = boxes(moof.off + moof.hdr, moof.off + moof.size)
+          .filter((b) => b.type === 'traf');
+        for (const traf of trafs) {
+          let base = 0;
+          let defDur = 0;
+          let dur = 0;
+          for (const b of boxes(traf.off + traf.hdr, traf.off + traf.size)) {
+            const p = b.off + b.hdr;
+            if (b.type === 'tfdt') {
+              base = buf[p] === 1 ? u64(p + 4) : u32(p + 4);
+            } else if (b.type === 'tfhd') {
+              const fl = u32(b.off + 8) & 0xffffff;
+              let q = b.off + 12;
+              if (fl & 0x01) q += 8;
+              if (fl & 0x02) q += 4;
+              if (fl & 0x08) q += 4;
+              if (fl & 0x08) defDur = u32(q);
+            } else if (b.type === 'trun') {
+              const fl = u32(b.off + 8);
+              const n = u32(b.off + 12);
+              let q = b.off + 16;
+              if (fl & 0x01) q += 4;
+              if (fl & 0x04) q += 4;
+              for (let i = 0; i < n; i++) {
+                dur += (fl & 0x100) ? u32(q) : defDur;
+                if (fl & 0x100) q += 4;
+                if (fl & 0x200) q += 4;
+                if (fl & 0x400) q += 4;
+                if (fl & 0x800) q += 4;
+              }
+            }
+          }
+          totalTicks = Math.max(totalTicks, base + dur);
+        }
+      }
+      if (!totalTicks) return blob;
+
+      const secs = totalTicks / mediaTs;
+      const setDur = (at, v1, val) => {
+        if (v1) {
+          dv.setUint32(at, Math.floor(val / 4294967296));
+          dv.setUint32(at + 4, val >>> 0);
+        } else {
+          dv.setUint32(at, val >>> 0);
+        }
+      };
+
+      // mvhd：电影时间刻度
+      const mp = mvhd.off + mvhd.hdr;
+      const mv1 = buf[mp] === 1;
+      const movieTs = mv1 ? u32(mp + 20) : u32(mp + 12);
+      setDur(mv1 ? mp + 24 : mp + 16, mv1, Math.round(secs * movieTs));
+      // tkhd：同样用电影时间刻度
+      for (const tkhd of tkhdList) {
+        const p = tkhd.off + tkhd.hdr;
+        const v1 = buf[p] === 1;
+        setDur(v1 ? p + 28 : p + 20, v1, Math.round(secs * movieTs));
+      }
+      // mdhd：媒体时间刻度，直接用总 tick
+      for (const mdhd of mdhdList) {
+        const p = mdhd.off + mdhd.hdr;
+        const v1 = buf[p] === 1;
+        setDur(v1 ? p + 24 : p + 16, v1, totalTicks);
+      }
+
+      return new Blob([buf], { type: 'video/mp4' });
+    } catch (err) {
+      return blob;
+    }
+  }
+
+  async function encodeStreamRecording(mime, duration, { surface, drawFrame }, stopped) {
+    let stream;
+    try {
+      stream = surface.captureStream(0);
+      const track = stream.getVideoTracks()[0];
+      const manual = typeof track?.requestFrame === 'function';
+      if (!manual) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = surface.captureStream(REC_FPS);
+      }
+
+      const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: REC_BITRATE });
+      const chunks = [];
+      let failure;
+      rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+      const finished = new Promise((resolve) => {
+        rec.onstop = resolve;
+        rec.onerror = (e) => { failure = e.error ?? new Error('MediaRecorder failed'); resolve(); };
+      });
+      rec.start(200);
+      await renderRecordingFrames(duration, drawFrame, () => stopped() || !!failure, () => {
+        if (manual) track.requestFrame();
+      });
+      await waitDelay(150);
+      if (rec.state !== 'inactive') rec.stop();
+      await finished;
+      if (failure) throw failure;
+      if (!chunks.length) return null;
+
+      const blob = new Blob(chunks, { type: mime.split(';')[0] });
+      return blob.type === 'video/mp4' ? await fixMp4Duration(blob) : blob;
+    } finally {
+      stream?.getTracks().forEach((t) => t.stop());
+    }
+  }
+
+  async function recordAnimation() {
+    if (state.recording) {
+      state.stopRecording();
+      return;
+    }
+    const fromMain = state.view === 'main';
+    const title = fromMain ? '首页' : `${state.p.name}-${state.p.years}年`;
+    const mime = pickRecMime();
+    const duration = fromMain ? MAIN_PLAYBACK_SECONDS : PLAYBACK_SECONDS / (state.speed || 1);
+    let stopped = false;
+    state.recording = true;
+    state.recStart = performance.now();
+    state.recSec = -1;
+    state.stopRecording = () => { stopped = true; };
+    zoomSelect.disabled = true;
+    updateRecButton();
+
+    try {
+      const source = createRecordingSource(fromMain);
+      source.drawFrame(0);
+
+      let video;
+      try {
+        video = await encodeFixedRecording(duration, source, () => stopped);
+      } catch (err) {
+        console.warn('固定帧率录制失败', err);
+      }
+      if (!video && mime && !stopped) {
+        const fallback = createRecordingSource(fromMain);
+        video = await encodeStreamRecording(mime, duration, fallback, () => stopped);
+      }
+      if (!video) {
+        if (!stopped) toast('当前浏览器未能生成视频');
+        return;
+      }
+
+      const ext = video.type === 'video/mp4' ? 'mp4' : 'webm';
+      const a = document.createElement('a');
+      a.download = `行星花环-${title}.${ext}`;
+      a.href = URL.createObjectURL(video);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+      toast(ext === 'mp4' ? '已保存 MP4' : '已保存 WebM（浏览器不支持 MP4）');
+    } catch (err) {
+      toast('录制失败');
+    } finally {
+      state.recording = false;
+      state.stopRecording = null;
+      state.recSec = undefined;
+      state.recVideoTime = undefined;
+      zoomSelect.disabled = false;
+      updateRecButton();
+      drawScreen();
+    }
+  }
+
+  document.getElementById('rec').addEventListener('click', recordAnimation);
+
+  // 导出
+  document.getElementById('dl').addEventListener('click', () => {
+    if (state.recording) return;
+    const OUT = 3200;
+    const out = document.createElement('canvas');
+    out.width = out.height = OUT;
+
+    if (state.view === 'main') {
+      const view = buildMain(out, OUT, mainView.composite.zoom);
+      drawMainOrbits(out.getContext('2d'), view, MAIN_TOTAL_EARTH_TURNS);
+    } else {
+      const p = state.p;
+      const octx = out.getContext('2d');
+      const g = detailGeom(OUT, p);
+      const fan = document.createElement('canvas');
+      fan.width = fan.height = OUT;
+      addChords(fan, OUT, p, g, state.rate, 0, state.drawn);
+      drawDetail(octx, OUT, p, {
+        t: state.t, drawn: state.drawn, rate: state.rate,
+        playing: false, fan, bg: null, keepBodies: state.keepBodies,
+      });
+    }
+
+    const a = document.createElement('a');
+    a.download = 'planetary-rosettes.png';
+    a.href = out.toDataURL('image/png');
+    a.click();
+  });
+
+  drawScreen();
+
+  // 调试/截图辅助
+  window.__state = state;
+  window.__open = (i) => { openDetail(PLANETS[i], S); state.dirty = true; drawScreen(); };
+  window.__seek = (t) => { state.t = t; state.playing = false; state.dirty = true; };
+  window.__renderAt = (t) => {
+    if (state.view !== 'detail') return null;
+    state.playing = false;
+    state.t = clamp(t, 0, state.p.years);
+    const g = detailGeom(S, state.p);
+    const fan = ensureFan(S);
+    const want = chordCount(state.p, state.t, state.rate);
+    addChords(fan, S, state.p, g, state.rate, state.drawn, want);
+    state.drawn = want;
+    drawScreen();
+    return { t: state.t, drawn: state.drawn };
+  };
+  window.__snap = async (name) => {
+    const d = canvas.toDataURL('image/png');
+    const r = await fetch('http://127.0.0.1:8898/save?name=' + name, { method: 'POST', body: d });
+    return r.ok;
+  };
+})();
+</script>
+</body>
+</html>
